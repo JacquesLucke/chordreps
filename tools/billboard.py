@@ -3,7 +3,7 @@
 
 Keeps 4-bar chord patterns that occur in at least MIN_SONGS different songs, and adds the standard patterns in
 THEORY. Then adds 8-bar phrases with three or more chords: those in MIN_SONGS songs, and those in one song if
-both halves are among the patterns already kept. Each is written once, in C: the app moves it to other keys. A pattern that is another one in
+both halves are such patterns. Patterns that hold a chord for four or more bars in a row are played in half the bars, or left out if that does not work. Each is written once, in C: the app moves it to other keys. A pattern that is another one in
 a different key, or the same loop started at another bar, is left out. No titles, artists or lyrics are read into the result.
 
   J. A. Burgoyne, J. Wild, I. Fujinaga: An Expert Ground Truth Set for Audio Chord Recognition
@@ -80,9 +80,9 @@ C | Csus4 | C | G
 G | Gsus4 | G | C
 C | Caug | F | G
 C | C#dim | Dm | G7
-C7 | C7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | G7
+C7 | F7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | G7
 C | F | C | C | F | F | C | C | G | F | C | G
-Am | Am | Am | Am | Dm | Dm | Am | Am | E7 | Dm | Am | E7
+Am | Dm | Am | Am | Dm | Dm | Am | Am | E7 | Dm | Am | E7
 """
 
 
@@ -200,6 +200,33 @@ def loop(pattern):
     return min(shape(pattern[i:] + pattern[:i]) for i in range(len(pattern)))
 
 
+def longest_hold(bars):
+    """Return for how many bars in a row the same chord is held."""
+    longest = held = 0
+    for i, bar in enumerate(bars):
+        held = held + 1 if i and len(set(bar)) == 1 and set(bar) == set(bars[i - 1]) else 1
+        longest = max(longest, held)
+    return longest
+
+
+def moves(pattern):
+    """Tell whether no chord is held for four or more bars in a row."""
+    return longest_hold(pattern) <= 3
+
+
+def halved(pattern):
+    """Return the pattern in half as many bars, so C | C | F | G becomes C | F G. Return None if a bar gets too full."""
+    bars = []
+    for a, b in zip(pattern[::2], pattern[1::2]):
+        if a == b:
+            bars.append(a)
+        elif len(a) == len(b) == 1:
+            bars.append(a + b)
+        else:
+            return None
+    return tuple(bars)
+
+
 def patterns(folder):
     files = sorted(pathlib.Path(folder).glob('billboard-2.0-salami_chords/*/salami_chords.txt'))
     texts = [f.read_bytes() for f in files]
@@ -223,20 +250,27 @@ if __name__ == '__main__':
     common = sorted(
         (p for p in songs if len(songs[p]) >= MIN_SONGS), key=lambda p: (-len(songs[p]), repr(p))
     )
-    out = {}
+    out, known = {}, set()
+
     # The most common version of a loop stays.
+    def add(p):
+        if not moves(p):
+            p = halved(p)
+        if p and len(p) >= 4 and moves(p):
+            out.setdefault(loop(p), write(p))
+
     for p in [*common, *map(from_text, THEORY.split('\n')[1:-1])]:
-        out.setdefault(loop(p), write(p))
-    short = len(out)
+        known.add(loop(p))
+        add(p)
     by_loop = collections.defaultdict(set)
     for p in long:
         by_loop[loop(p)] |= long[p]
     held = lambda half: len({c for b in half for c in b}) == 1
     for p in sorted(long, key=lambda p: (-len(by_loop[loop(p)]), -len(long[p]), repr(p))):
         if len(by_loop[loop(p)]) >= MIN_SONGS or all(
-            held(h) or loop(h) in out for h in (p[:4], p[4:])
+            held(h) or loop(h) in known for h in (p[:4], p[4:])
         ):
-            out.setdefault(loop(p), write(p))
+            add(p)
     (ROOT / 'src' / 'progressions.json').write_text(json.dumps(list(out.values()), indent=2) + '\n')
     print(
         len(songs),
@@ -245,6 +279,6 @@ if __name__ == '__main__':
         f'in {MIN_SONGS}+ songs,',
         len(out),
         'written,',
-        len(out) - short,
-        'of them long',
+        sum(p.count('|') >= 7 for p in out.values()),
+        'of them with 8 bars or more',
     )

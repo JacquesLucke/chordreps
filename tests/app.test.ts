@@ -119,6 +119,21 @@ describe('progressions', () => {
     expect(PROGRESSIONS).toHaveLength(raw.length * 12);
     expect(new Set(PROGRESSIONS.map((p) => p.pattern)).size).toBe(raw.length);
   });
+  it('never holds a chord for four or more bars in a row', () => {
+    const longestHold = (rows: readonly string[]): number => {
+      let longest = 0;
+      let held = 0;
+      rows.forEach((row, i) => {
+        held = i > 0 && row === rows[i - 1] && !row.includes(' ') ? held + 1 : 1;
+        longest = Math.max(longest, held);
+      });
+      return longest;
+    };
+    for (const p of PROGRESSIONS) {
+      const names = p.bars.map((b) => [...new Set(b.map((c) => c.name))].join(' '));
+      expect(longestHold(names)).toBeLessThanOrEqual(3);
+    }
+  });
   it('moves and spells chords for the key', () => {
     const keys = inAllKeys(['C | G/B | Am7 | Fm']);
     expect(keys[0]).toBe('C | G/B | Am7 | Fm');
