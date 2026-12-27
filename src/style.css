@@ -846,10 +846,30 @@ header .solid {
   #play {
     border-top: 1px solid var(--hair);
   }
+  /* The bars take the height that is left over. Their rows grow up to a limit, and any space after
+     that goes around them. */
+  #card {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
   #bars {
     --size: 22px;
     --small: 13px;
+    --lowest: 40px;
+    flex: 1 1 0;
+    min-height: 0;
     grid-template-columns: repeat(4, 1fr);
+    grid-auto-rows: minmax(var(--lowest), 76px);
+    align-content: space-evenly;
+  }
+  #bars.tight {
+    --lowest: 30px;
+  }
+  #bars.roomy {
+    --size: 30px;
+    --small: 16px;
+    --lowest: 54px;
   }
   #bars.split {
     grid-template-columns: 1fr 1fr;

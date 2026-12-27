@@ -242,20 +242,33 @@ function fitBars(): void {
 
 // This matches the phone layouts in style.css.
 const phone = window.matchMedia('(max-width: 700px), (max-height: 500px)');
+const phoneOnItsSide = window.matchMedia('(max-height: 500px) and (orientation: landscape)');
 // Lays out the bars, and on a phone makes the chord pictures as large as they can be without
 // scrolling. If even small pictures do not fit, the bars get smaller too. On larger screens
 // style.css alone decides the sizes.
 function fit(): void {
   el.chords.style.gridTemplateColumns = '';
-  el.bars.classList.remove('tight');
+  el.bars.classList.remove('tight', 'roomy');
   fitBars();
   if (phone.matches && !fitChords()) {
     el.bars.classList.add('tight');
     fitBars();
     fitChords();
-  }
+  } else if (phoneOnItsSide.matches) growBars();
   fitNames();
 }
+// Makes the chord names in the bars larger if that needs neither scrolling nor wider bars.
+function growBars(): void {
+  const split = el.bars.classList.contains('split');
+  el.bars.classList.add('roomy');
+  fitBars();
+  if (el.bars.classList.contains('split') === split && !tooTall() && !tooWide()) return;
+  el.bars.classList.remove('roomy');
+  fitBars();
+}
+const tooTall = (): boolean => el.main.scrollHeight > el.main.clientHeight;
+const tooWide = (): boolean =>
+  [...el.bars.children].some((bar) => bar.scrollWidth > bar.clientWidth);
 // Uses the fewest columns that need no scrolling. Returns false if there are none, and leaves the
 // most columns in place then.
 function fitChords(): boolean {
@@ -268,7 +281,7 @@ function fitChords(): boolean {
     // A single picture in the last row looks lost.
     if (columns > 2 && count % columns === 1) continue;
     el.chords.style.gridTemplateColumns = `repeat(${columns}, 1fr)`;
-    if (el.main.scrollHeight <= el.main.clientHeight) return true;
+    if (!tooTall()) return true;
   }
   return false;
 }
