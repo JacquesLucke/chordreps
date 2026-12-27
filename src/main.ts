@@ -485,7 +485,7 @@ function openRhythm(): void {
     h(
       'p',
       { class: 'credit' },
-      'Rhythm name from ',
+      'Rhythm names from ',
       h('a', { href: CREDIT.url, target: '_blank', rel: 'noopener noreferrer' }, CREDIT.title),
       '.',
     ),
