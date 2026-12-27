@@ -115,6 +115,8 @@ interface Current {
 }
 let current: Current | null = null;
 let playing = false;
+// What plays is the example in the explanation of a rhythm, not the progression.
+let hearing = false;
 const player = new Player();
 
 function setTurn(turn: Turn): void {
@@ -153,6 +155,13 @@ function back(): void {
   if (earlier === undefined) return;
   at = earlier;
   show();
+}
+
+// Changes what is on screen. If it was playing, the new progression or rhythm plays right away.
+function go(move: () => void): void {
+  const wasPlaying = playing;
+  move();
+  if (wasPlaying && !playing && current) togglePlay();
 }
 
 // This section draws the progression.
@@ -213,7 +222,6 @@ function show(): void {
 // stored one.
 function openAbout(): void {
   if (!current) return;
-  halt();
   const { progression } = current,
     origin = originOf(progression);
   const inBars = (p: Progression): string =>
@@ -366,7 +374,7 @@ function drawFavorite(): void {
 
 function halt(): void {
   player.stop();
-  playing = false;
+  playing = hearing = false;
   el.play.textContent = 'Play';
   el.hear.textContent = 'Hear it on C';
   for (const e of document.querySelectorAll('.now')) e.classList.remove('now');
@@ -420,8 +428,8 @@ function changeTempo(by: number): void {
 
 // This section explains a rhythm and lets you choose another one.
 
+// The music goes on while you read, unless you listen to the example.
 function openRhythm(): void {
-  halt();
   const { name, text, count, right, left, pedal } = rhythm;
   const row = (
     title: string,
@@ -474,12 +482,12 @@ function openRhythm(): void {
 }
 function toggleHear(): void {
   const c = parseChord('C');
-  if (playing || !c) {
+  if (hearing || !c) {
     halt();
     return;
   }
   halt();
-  playing = true;
+  playing = hearing = true;
   el.hear.textContent = 'Stop';
   const rows = [...el.rhythmBody.querySelectorAll('tr')].map((r) => [...r.querySelectorAll('td')]);
   player
@@ -489,8 +497,8 @@ function toggleHear(): void {
     })
     .catch(soundFailed);
 }
+// The music goes on while you choose, and then with the new rhythm.
 function openChoices(): void {
-  halt();
   el.choices.replaceChildren(
     ...RHYTHMS.map((r) =>
       button(r.name, { 'aria-pressed': r.id === rhythm.id }, () => {
@@ -498,7 +506,7 @@ function openChoices(): void {
         if (r.id === rhythm.id) return;
         rhythm = r;
         store('rhythm', r.id);
-        refresh();
+        go(refresh);
       }),
     ),
   );
@@ -857,8 +865,12 @@ async function keepAwake(): Promise<void> {
 // This section connects everything and starts the app.
 
 function start(): void {
-  el.next.addEventListener('click', next);
-  el.back.addEventListener('click', back);
+  el.next.addEventListener('click', () => {
+    go(next);
+  });
+  el.back.addEventListener('click', () => {
+    go(back);
+  });
   el.play.addEventListener('click', togglePlay);
   el.slower.addEventListener('click', () => {
     changeTempo(-BPM.step);
@@ -907,7 +919,9 @@ function start(): void {
       if (e.target === dialog || (e.target instanceof Element && e.target.closest('[data-close]')))
         dialog.close();
     });
-    dialog.addEventListener('close', halt);
+    dialog.addEventListener('close', () => {
+      if (hearing || dialog === el.settingsDlg || dialog === el.favsDlg) halt();
+    });
   }
   for (const type of ['pointerdown', 'keydown'] as const)
     window.addEventListener(
@@ -919,8 +933,8 @@ function start(): void {
     );
   window.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return;
-    if (e.key === 'ArrowRight') next();
-    else if (e.key === 'ArrowLeft') back();
+    if (e.key === 'ArrowRight') go(next);
+    else if (e.key === 'ArrowLeft') go(back);
   });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) halt();
