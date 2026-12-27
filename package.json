@@ -7,11 +7,13 @@
     "dev": "vite --host",
     "check": "tsc --noEmit",
     "test": "vitest run",
-    "build": "tsc --noEmit && vitest run && vite build",
+    "format": "prettier --write .",
+    "build": "prettier --check . && tsc --noEmit && vitest run && vite build",
     "preview": "vite preview --host",
     "progressions": "python3 tools/billboard.py"
   },
   "devDependencies": {
+    "prettier": "^3.10.3",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

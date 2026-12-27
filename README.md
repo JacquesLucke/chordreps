@@ -6,6 +6,7 @@ A static site: everything you save stays in your browser.
     npm install
     npm run dev      # try it locally
     npm run build    # check, test and build into dist/, ready for any static host
+    npm run format   # format the code with Prettier
 
 ## Progressions
 

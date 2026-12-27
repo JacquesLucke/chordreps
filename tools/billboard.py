@@ -11,21 +11,46 @@ a different key, or the same loop started at another bar, is left out. No titles
 
 Usage: python3 tools/billboard.py path/to/billboard-2.0-salami_chords.tar.gz
 """
+
 import collections, hashlib, json, pathlib, re, sys, tarfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 MD5 = '6954a6fad962a111e69c9c80cb87d3a5'
 MIN_SONGS = 2
 PC = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
-# annotation -> name used in the app. Phrases with any other chord are skipped.
-TYPES = {'maj': '', 'min': 'm', '7': '7', 'min7': 'm7', 'maj7': 'maj7', 'maj6': '6', 'min6': 'm6', 'dim': 'dim', 'dim7': 'dim7',
-         'hdim7': 'm7-5', 'aug': 'aug', 'sus4': 'sus4', 'sus2': 'sus2', 'sus4(b7)': '7sus4', 'maj(9)': 'add9', 'min(9)': 'madd9',
-         '9': '9', '11': '11', 'min9': 'm9', 'maj9': 'maj9', 'maj6(9)': '69', 'minmaj7': 'mmaj7', 'aug(b7)': '7aug5'}
+# This maps each annotation to the name used in the app. Phrases with any other chord are skipped.
+TYPES = {
+    'maj': '',
+    'min': 'm',
+    '7': '7',
+    'min7': 'm7',
+    'maj7': 'maj7',
+    'maj6': '6',
+    'min6': 'm6',
+    'dim': 'dim',
+    'dim7': 'dim7',
+    'hdim7': 'm7-5',
+    'aug': 'aug',
+    'sus4': 'sus4',
+    'sus2': 'sus2',
+    'sus4(b7)': '7sus4',
+    'maj(9)': 'add9',
+    'min(9)': 'madd9',
+    '9': '9',
+    '11': '11',
+    'min9': 'm9',
+    'maj9': 'maj9',
+    'maj6(9)': '69',
+    'minmaj7': 'mmaj7',
+    'aug(b7)': '7aug5',
+}
 DEGREE = {'1': 0, '2': 2, '3': 4, '4': 5, '5': 7, '6': 9, '7': 11, '9': 2, '11': 5, '13': 9}
-NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']      # the app respells them to suit the key
+# The app respells these names to suit the key.
+NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B']
 
-# Textbook patterns the annotations have little of: walking bass lines, turnarounds, blues. Written in C or A minor.
-THEORY = '''
+# These are textbook patterns that the annotations have little of, such as walking bass lines,
+# turnarounds and blues. They are written in C or A minor.
+THEORY = """
 C | C/B | Am | C/G
 C C/B | Am C/G | F | G
 C | C/B | C/A | C/G
@@ -56,104 +81,171 @@ C | C#dim | Dm | G7
 C7 | C7 | C7 | C7 | F7 | F7 | C7 | C7 | G7 | F7 | C7 | G7
 C | F | C | C | F | F | C | C | G | F | C | G
 Am | Am | Am | Am | Dm | Dm | Am | Am | E7 | Dm | Am | E7
-'''
+"""
+
 
 def from_text(line):
     def one(t):
         m = re.fullmatch(r'([A-G]#?)([^/]*)(?:/([A-G]#?))?', t)
         return pc(m[1]), m[2], pc(m[3]) if m[3] else None
+
     return tuple(tuple(one(t) for t in bar.split()) for bar in line.split('|'))
 
-def pc(name): return (PC[name[0]] + name.count('#') - name.count('b')) % 12
+
+def pc(name):
+    return (PC[name[0]] + name.count('#') - name.count('b')) % 12
+
 
 def read_chord(token, tonic):
-    """'F:maj/3' in C -> (5, '', 9): root, type and bass above the home note. None if the app has no such chord."""
+    """Turn 'F:maj/3' in C into (5, '', 9), which is the root, type and bass above the home note. Return None if the app has no such chord."""
     m = re.fullmatch(r'([A-G][b#]*):([^/]+)(?:/([b#]*)(\d+))?', token)
-    if not m or m[2] not in TYPES or (m[4] and m[4] not in DEGREE): return None
+    if not m or m[2] not in TYPES or (m[4] and m[4] not in DEGREE):
+        return None
     root, bass = (pc(m[1]) - tonic) % 12, None
     if m[4]:
         bass = (root + DEGREE[m[4]] + m[3].count('#') - m[3].count('b')) % 12
-        if bass == root: bass = None
+        if bass == root:
+            bass = None
     return root, TYPES[m[2]], bass
 
+
 def read_bar(text, tonic):
-    """Chords that share the bar equally, as the app plays them. None for anything uneven or unknown."""
+    """Return the chords that share the bar equally, as the app plays them. Return None for anything uneven or unknown."""
     beats = []
     for t in text.split():
         c = (beats[-1] if beats else None) if t == '.' else read_chord(t, tonic)
-        if c is None: return None
+        if c is None:
+            return None
         beats.append(c)
     for parts in (1, 2, 4):
         if beats and len(beats) % parts == 0:
             n = len(beats) // parts
-            if all(beats[i] == beats[i // n * n] for i in range(len(beats))): return tuple(beats[::n])
+            if all(beats[i] == beats[i // n * n] for i in range(len(beats))):
+                return tuple(beats[::n])
     return None
+
 
 def phrases(text):
     tonic = None
     for line in text.splitlines():
-        if line.startswith('# tonic:'): tonic = pc(line.split(':')[1].strip())
-        if '|' not in line or tonic is None: continue
-        bars = [read_bar(b, tonic) for b in line[line.index('|') + 1:line.rindex('|')].split('|')]
-        if None in bars: continue
-        while len(bars) > 4 and len(bars) % 2 == 0 and bars[:len(bars) // 2] == bars[len(bars) // 2:]: bars = bars[:len(bars) // 2]
+        if line.startswith('# tonic:'):
+            tonic = pc(line.split(':')[1].strip())
+        if '|' not in line or tonic is None:
+            continue
+        bars = [read_bar(b, tonic) for b in line[line.index('|') + 1 : line.rindex('|')].split('|')]
+        if None in bars:
+            continue
+        while (
+            len(bars) > 4
+            and len(bars) % 2 == 0
+            and bars[: len(bars) // 2] == bars[len(bars) // 2 :]
+        ):
+            bars = bars[: len(bars) // 2]
         pieces = [bars] if len(bars) in (4, 8) else []
-        if len(bars) >= 8 and len(bars) % 4 == 0: pieces += [bars[i:i + 4] for i in range(0, len(bars), 4)]
+        if len(bars) >= 8 and len(bars) % 4 == 0:
+            pieces += [bars[i : i + 4] for i in range(0, len(bars), 4)]
         for p in pieces:
-            if len({c for b in p for c in b}) > 1: yield tuple(p)
+            if len({c for b in p for c in b}) > 1:
+                yield tuple(p)
+
 
 def long_phrases(text):
-    """8 bars as sung: one long line, or lines that follow each other"""
+    """Yield 8 bars as they occur in the song, from one long line or from lines that follow each other."""
     tonic, runs = None, [[]]
     for line in text.splitlines():
-        if line.startswith('# tonic:'): tonic = pc(line.split(':')[1].strip()); runs.append([])
+        if line.startswith('# tonic:'):
+            tonic = pc(line.split(':')[1].strip())
+            runs.append([])
         elif '|' in line and tonic is not None:
-            bars = [read_bar(b, tonic) for b in line[line.index('|') + 1:line.rindex('|')].split('|')]
-            if None in bars: runs.append([])
-            else: runs[-1].append(bars)
+            bars = [
+                read_bar(b, tonic) for b in line[line.index('|') + 1 : line.rindex('|')].split('|')
+            ]
+            if None in bars:
+                runs.append([])
+            else:
+                runs[-1].append(bars)
     for run in runs:
         for i, bars in enumerate(run):
-            for more in run[i + 1:]:
-                if len(bars) >= 8: break
+            for more in run[i + 1 :]:
+                if len(bars) >= 8:
+                    break
                 bars = bars + more
-            if (len(bars) == 8 or len(run[i]) > 8) and bars[:4] != bars[4:8] and len({c for b in bars[:8] for c in b}) > 2:
+            if (
+                (len(bars) == 8 or len(run[i]) > 8)
+                and bars[:4] != bars[4:8]
+                and len({c for b in bars[:8] for c in b}) > 2
+            ):
                 yield tuple(bars[:8])
+
 
 def write(pattern):
     chord = lambda r, t, b: NAMES[r] + t + ('' if b is None else '/' + NAMES[b])
     return ' | '.join(' '.join(chord(*c) for c in bar) for bar in pattern)
 
+
 def loop(pattern):
-    """The same for a pattern in any key, started at any of its bars"""
+    """Return the same text for a pattern in any key, started at any of its bars."""
+
     def shape(bars):
         first = bars[0][0][0]
-        return repr([[((r - first) % 12, t, None if b is None else (b - first) % 12) for r, t, b in bar] for bar in bars])
+        return repr(
+            [
+                [((r - first) % 12, t, None if b is None else (b - first) % 12) for r, t, b in bar]
+                for bar in bars
+            ]
+        )
+
     return min(shape(pattern[i:] + pattern[:i]) for i in range(len(pattern)))
+
 
 def patterns(path):
     data = pathlib.Path(path).read_bytes()
-    if hashlib.md5(data).hexdigest() != MD5: sys.exit('This is not the published billboard-2.0-salami_chords.tar.gz')
+    if hashlib.md5(data).hexdigest() != MD5:
+        sys.exit('This is not the published billboard-2.0-salami_chords.tar.gz')
     songs, long = collections.defaultdict(set), collections.defaultdict(set)
     with tarfile.open(path) as tar:
         for f in tar:
-            if not f.name.endswith('.txt'): continue
+            if not f.name.endswith('.txt'):
+                continue
             text = tar.extractfile(f).read().decode('utf-8')
-            title = tuple(re.search(rf'^# {k}: (.*)$', text, re.M)[1] for k in ('title', 'artist'))    # some songs are listed twice
-            for p in phrases(text): songs[p].add(title)
-            for p in long_phrases(text): long[p].add(title)
+            # Some songs are listed twice, so they are told apart by title and artist.
+            title = tuple(re.search(rf'^# {k}: (.*)$', text, re.M)[1] for k in ('title', 'artist'))
+            for p in phrases(text):
+                songs[p].add(title)
+            for p in long_phrases(text):
+                long[p].add(title)
     return songs, long
 
+
 if __name__ == '__main__':
-    if len(sys.argv) != 2: sys.exit(__doc__)
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
     songs, long = patterns(sys.argv[1])
-    common = sorted((p for p in songs if len(songs[p]) >= MIN_SONGS), key=lambda p: (-len(songs[p]), repr(p)))
+    common = sorted(
+        (p for p in songs if len(songs[p]) >= MIN_SONGS), key=lambda p: (-len(songs[p]), repr(p))
+    )
     out = {}
-    for p in [*common, *map(from_text, THEORY.split('\n')[1:-1])]: out.setdefault(loop(p), write(p))     # the most common one stays
+    # The most common version of a loop stays.
+    for p in [*common, *map(from_text, THEORY.split('\n')[1:-1])]:
+        out.setdefault(loop(p), write(p))
     short = len(out)
     by_loop = collections.defaultdict(set)
-    for p in long: by_loop[loop(p)] |= long[p]
+    for p in long:
+        by_loop[loop(p)] |= long[p]
     held = lambda half: len({c for b in half for c in b}) == 1
     for p in sorted(long, key=lambda p: (-len(by_loop[loop(p)]), -len(long[p]), repr(p))):
-        if len(by_loop[loop(p)]) >= MIN_SONGS or all(held(h) or loop(h) in out for h in (p[:4], p[4:])): out.setdefault(loop(p), write(p))
-    (ROOT/'src'/'progressions.json').write_text('[\n' + ',\n'.join(map(json.dumps, out.values())) + '\n]\n')
-    print(len(songs), 'patterns,', len(common), f'in {MIN_SONGS}+ songs,', len(out), 'written,', len(out) - short, 'of them long')
+        if len(by_loop[loop(p)]) >= MIN_SONGS or all(
+            held(h) or loop(h) in out for h in (p[:4], p[4:])
+        ):
+            out.setdefault(loop(p), write(p))
+    (ROOT / 'src' / 'progressions.json').write_text(json.dumps(list(out.values()), indent=2) + '\n')
+    print(
+        len(songs),
+        'patterns,',
+        len(common),
+        f'in {MIN_SONGS}+ songs,',
+        len(out),
+        'written,',
+        len(out) - short,
+        'of them long',
+    )
