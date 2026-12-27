@@ -9,13 +9,15 @@ a different key, or the same loop started at another bar, is left out. No titles
   J. A. Burgoyne, J. Wild, I. Fujinaga: An Expert Ground Truth Set for Audio Chord Recognition
   and Music Analysis. ISMIR 2011.
 
-Usage: python3 tools/billboard.py path/to/billboard-2.0-salami_chords.tar.gz
+Usage: python3 tools/billboard.py path/to/The-McGill-Billboard-Project
+The folder is a copy of https://github.com/boomerr1/The-McGill-Billboard-Project.
 """
 
-import collections, hashlib, json, pathlib, re, sys, tarfile
+import collections, hashlib, json, pathlib, re, sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-MD5 = '6954a6fad962a111e69c9c80cb87d3a5'
+# This is the hash of all annotation files together, in order.
+SHA256 = 'e79fb10958baa63d25896c2b03ac4b23acb811ac30b7b3dbf16a50f67d6787d1'
 MIN_SONGS = 2
 PC = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
 # This maps each annotation to the name used in the app. Phrases with any other chord are skipped.
@@ -198,22 +200,19 @@ def loop(pattern):
     return min(shape(pattern[i:] + pattern[:i]) for i in range(len(pattern)))
 
 
-def patterns(path):
-    data = pathlib.Path(path).read_bytes()
-    if hashlib.md5(data).hexdigest() != MD5:
-        sys.exit('This is not the published billboard-2.0-salami_chords.tar.gz')
+def patterns(folder):
+    files = sorted(pathlib.Path(folder).glob('billboard-2.0-salami_chords/*/salami_chords.txt'))
+    texts = [f.read_bytes() for f in files]
+    if hashlib.sha256(b''.join(texts)).hexdigest() != SHA256:
+        sys.exit('This folder does not hold the expected billboard-2.0-salami_chords files.')
     songs, long = collections.defaultdict(set), collections.defaultdict(set)
-    with tarfile.open(path) as tar:
-        for f in tar:
-            if not f.name.endswith('.txt'):
-                continue
-            text = tar.extractfile(f).read().decode('utf-8')
-            # Some songs are listed twice, so they are told apart by title and artist.
-            title = tuple(re.search(rf'^# {k}: (.*)$', text, re.M)[1] for k in ('title', 'artist'))
-            for p in phrases(text):
-                songs[p].add(title)
-            for p in long_phrases(text):
-                long[p].add(title)
+    for text in (t.decode('utf-8') for t in texts):
+        # Some songs are listed twice, so they are told apart by title and artist.
+        title = tuple(re.search(rf'^# {k}: (.*)$', text, re.M)[1] for k in ('title', 'artist'))
+        for p in phrases(text):
+            songs[p].add(title)
+        for p in long_phrases(text):
+            long[p].add(title)
     return songs, long
 
 

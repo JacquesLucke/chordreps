@@ -1,20 +1,25 @@
-# Chord reps
+# Chordreps
 
-Piano practice progressions, one at a time, using only the chords and rhythms you know.
-A static site: everything you save stays in your browser.
+A simple web app simplifying practicing chord progressions on the piano.
 
-    npm install
-    npm run dev      # try it locally
-    npm run build    # check, test and build into dist/, ready for any static host
-    npm run format   # format the code with Prettier
+It builds to a static site, all state is stored in the client browser.
+
+```sh
+npm install
+npm run dev      # Try it locally.
+npm run build    # Check, test and build into dist/, ready for any static host.
+npm run format   # Format the code with Prettier.
+```
 
 ## Progressions
 
 `src/progressions.json` holds common chord patterns from the McGill Billboard annotations
 ([CC0, copy on GitHub](https://github.com/boomerr1/The-McGill-Billboard-Project)), plus some textbook ones.
 Each is stored once, in C. The app plays it in a random key that fits the chords you know.
-To rebuild it from the [original file](https://www.dropbox.com/s/2lvny9ves8kns4o/billboard-2.0-salami_chords.tar.gz?dl=1):
+To rebuild it, download that copy and run:
 
-    npm run progressions -- billboard-2.0-salami_chords.tar.gz
+```sh
+npm run progressions -- path/to/The-McGill-Billboard-Project
+```
 
 Source: Burgoyne, Wild and Fujinaga, "An Expert Ground Truth Set for Audio Chord Recognition and Music Analysis", ISMIR 2011.
