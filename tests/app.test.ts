@@ -17,7 +17,7 @@ import {
 import { isPlayable, pickNext, pickTempo, type Turn } from '../src/practice';
 import { RHYTHMS, rhythmById } from '../src/rhythms';
 import { pianoNote } from '../src/piano';
-import { leftNotes, notesAt } from '../src/sound';
+import { leftNotes, notesAt, ringing } from '../src/sound';
 import { decode } from '../src/storage';
 import { arrange, chordKey, parseChord, prettyChord, voice, type Chord } from '../src/theory';
 
@@ -316,13 +316,61 @@ describe('practice', () => {
 
 describe('rhythms', () => {
   it('place every note inside the bar and always sound a new chord', () => {
-    const [bar = []] = arrange(bars('C G/B'), 0);
+    const played = arrange(bars('C G/B'), 0);
     for (const r of RHYTHMS) {
       for (const hand of [r.right, r.left])
-        for (const s of Object.keys(hand)) expect(Number(s)).toBeLessThan(r.count.length);
-      expect(notesAt(r, bar, 0).left).toEqual([48]);
-      expect(notesAt(r, bar, r.count.length / 2)).toMatchObject({ left: [47], chord: 1 });
+        for (const [s, [, length]] of Object.entries(hand)) {
+          const end = Number(s) + length;
+          expect(end).toBeLessThanOrEqual(r.count.length);
+          // A hand lets go before it plays again.
+          for (const other of Object.keys(hand).map(Number))
+            expect(other <= Number(s) || other >= end).toBe(true);
+        }
+      expect(notesAt(r, played, 0, 0).left).toEqual([48]);
+      expect(notesAt(r, played, 0, r.count.length / 2)).toMatchObject({ left: [47], chord: 1 });
     }
+  });
+});
+
+describe('note lengths', () => {
+  const lefts = (id: Parameters<typeof rhythmById>[0], s: string) => {
+    const r = rhythmById(id),
+      played = arrange(bars(s), 0);
+    return played.flatMap((_, bar) =>
+      r.count.flatMap((_, step) => {
+        const { left, leftLength } = notesAt(r, played, bar, step);
+        return left.map((n) => [bar, step, n, leftLength]);
+      }),
+    );
+  };
+  it('are as written, and end with the chord', () => {
+    expect(lefts('oompah', 'C')).toEqual([
+      [0, 0, 48, 4],
+      [0, 4, 43, 4],
+    ]);
+    expect(lefts('twist', 'C G').map(([, step, , length]) => [step, length])).toEqual([
+      [0, 3],
+      [3, 1],
+      [4, 2],
+      [6, 2],
+    ]);
+  });
+  it('change when a chord lasts longer than one bar', () => {
+    expect(lefts('oompahpah', 'C | C | C | G').map(([, , n]) => n)).toEqual([48, 43, 48, 43]);
+    expect(lefts('straight', 'C | C | C | G')).toEqual([
+      [0, 0, 48, 16],
+      [2, 0, 48, 8],
+      [3, 0, 43, 8],
+    ]);
+  });
+  it('grow with the pedal until the chord ends or the note comes again', () => {
+    const one = arrange(bars('C'), 0),
+      two = arrange(bars('C G'), 0);
+    expect(ringing(rhythmById('split68'), one, 0, 0, 48, 1)).toBe(6);
+    expect(ringing(rhythmById('split68'), one, 0, 1, 55, 1)).toBe(4);
+    expect(ringing(rhythmById('hbb'), two, 0, 2, 60, 2)).toBe(2);
+    expect(ringing(rhythmById('straight'), arrange(bars('C | C'), 0), 0, 0, 48, 16)).toBe(16);
+    expect(ringing(rhythmById('oompah'), one, 0, 0, 48, 4)).toBe(4);
   });
 });
 

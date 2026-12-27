@@ -7,18 +7,35 @@ import type { LeftPart, Rhythm } from './rhythms';
 export interface StepNotes {
   readonly right: readonly number[];
   readonly left: readonly number[];
+  // This is for how many steps the notes are written. They end with their chord.
+  readonly rightLength: number;
+  readonly leftLength: number;
   // This is the index of the chord within the bar.
   readonly chord: number;
 }
+type Bars = readonly (readonly PlayedChord[])[];
+
+// Says whether this is the second, fourth and so on bar of a chord that lasts longer than one bar.
+function isRepeat(bars: Bars, bar: number): boolean {
+  const only = (i: number): PlayedChord | undefined =>
+    bars[i]?.length === 1 ? bars[i][0] : undefined;
+  const chord = only(bar);
+  if (!chord) return false;
+  let first = bar;
+  while (only(first - 1)?.name === chord.name && only(first - 1)?.low === chord.low) first--;
+  return (bar - first) % 2 === 1;
+}
 
 // Returns the notes of one step of a bar. Chords share the bar equally.
-export function notesAt(rhythm: Rhythm, bar: readonly PlayedChord[], step: number): StepNotes {
-  const steps = rhythm.count.length,
-    index = Math.floor((step * bar.length) / steps),
-    chord = bar[index];
-  if (!chord) return { right: [], left: [], chord: 0 };
-  const begins = Math.ceil((index * steps) / bar.length) === step;
-  const part = rhythm.right[step];
+export function notesAt(rhythm: Rhythm, bars: Bars, bar: number, step: number): StepNotes {
+  const chords = bars[bar] ?? [],
+    steps = rhythm.count.length,
+    index = Math.floor((step * chords.length) / steps),
+    chord = chords[index];
+  if (!chord) return { right: [], left: [], rightLength: 0, leftLength: 0, chord: 0 };
+  const start = Math.ceil((index * steps) / chords.length),
+    end = Math.ceil(((index + 1) * steps) / chords.length);
+  const [part, rightLength = 0] = rhythm.right[step] ?? [];
   const right = !part
     ? []
     : part === 'chord'
@@ -32,22 +49,66 @@ export function notesAt(rhythm: Rhythm, bar: readonly PlayedChord[], step: numbe
     const { third, fifth, fifthBelow } = leftHand(chord);
     return p === '3rd' ? third : p === '5th' ? fifth : fifthBelow;
   };
+  const again = rhythm.again && isRepeat(bars, bar) ? rhythm.again : undefined,
+    hand = again ?? rhythm.left;
+  let [left, leftLength = 0] = hand[step] ?? [];
   // A new chord always gets its bass note.
-  const left = begins ? 'root' : rhythm.left[step];
-  return { right, left: left ? [low(left)] : [], chord: index };
+  if (step === start && !again) {
+    left = 'root';
+    // Where the rhythm has no note, this one lasts until the next.
+    if (!leftLength) {
+      leftLength = 1;
+      while (step + leftLength < end && !hand[step + leftLength]) leftLength++;
+    }
+  }
+  leftLength = Math.min(leftLength, end - step);
+  // The note goes on through a next bar in which the left hand plays nothing.
+  if (
+    left &&
+    step + leftLength === steps &&
+    rhythm.again &&
+    !Object.keys(rhythm.again).length &&
+    isRepeat(bars, bar + 1)
+  )
+    leftLength += steps;
+  return {
+    right,
+    left: left ? [low(left)] : [],
+    rightLength: Math.min(rightLength, end - step),
+    leftLength,
+    chord: index,
+  };
+}
+
+// Returns for how many steps a note sounds. The pedal keeps it going until the chord or the bar
+// ends, or until the same note is played again.
+export function ringing(
+  rhythm: Rhythm,
+  bars: Bars,
+  bar: number,
+  step: number,
+  note: number,
+  written: number,
+): number {
+  if (!rhythm.pedal.startsWith('Pedal') || rhythm.pedal === 'Pedal is optional') return written;
+  const { chord } = notesAt(rhythm, bars, bar, step);
+  let length = 1;
+  for (; step + length < rhythm.count.length; length++) {
+    const next = notesAt(rhythm, bars, bar, step + length);
+    if (next.chord !== chord) break;
+    if (next.right.includes(note) || next.left.includes(note)) return length;
+  }
+  return Math.max(length, written);
 }
 
 // This is the same for chords that are played the same way.
 export const chordId = (c: PlayedChord): string => `${c.name} ${c.inversion}`;
 // Returns all left-hand notes that the rhythm plays with each chord, by chord id.
-export function leftNotes(
-  rhythm: Rhythm,
-  bars: readonly (readonly PlayedChord[])[],
-): Map<string, Set<number>> {
+export function leftNotes(rhythm: Rhythm, bars: Bars): Map<string, Set<number>> {
   const found = new Map<string, Set<number>>();
-  for (const bar of bars)
+  for (const [i, bar] of bars.entries())
     for (let step = 0; step < rhythm.count.length; step++) {
-      const { left, chord } = notesAt(rhythm, bar, step),
+      const { left, chord } = notesAt(rhythm, bars, i, step),
         c = bar[chord];
       if (!c) continue;
       const notes = found.get(chordId(c)) ?? new Set();
@@ -172,7 +233,7 @@ export class Player {
 
   // Repeats the bars until stop() is called. The onStep callback follows what is heard.
   async loop(
-    bars: readonly (readonly PlayedChord[])[],
+    bars: Bars,
     rhythm: Rhythm,
     bpm: () => number,
     onStep: (bar: number, chord: number, step: number) => void,
@@ -182,12 +243,11 @@ export class Player {
       engine = await this.start();
     // It may have been stopped while the sound was starting.
     if (run !== this.run || !bars.length) return;
-    const steps = rhythm.count.length,
-      dry = rhythm.pedal === 'No pedal';
+    const steps = rhythm.count.length;
     // All notes are ready before the first one plays.
-    for (const b of bars)
+    for (const b of bars.keys())
       for (let i = 0; i < steps; i++) {
-        const { right, left } = notesAt(rhythm, b, i);
+        const { right, left } = notesAt(rhythm, bars, b, i);
         for (const n of [...right, ...left]) this.sound(engine.ctx, n);
       }
     let bar = 0,
@@ -199,10 +259,12 @@ export class Player {
       if (at < now) at = now + 0.05;
       while (at < now + 0.3) {
         const length = (rhythm.meter * 60) / bpm() / steps,
-          held = dry ? Math.max(0.16, length * 1.1) : Math.max(0.5, length * 3);
-        const { right, left, chord } = notesAt(rhythm, bars[bar] ?? [], step);
-        for (const n of right) this.note(engine, n, at, held, 0.13);
-        for (const n of left) this.note(engine, n, at, held * 1.4, 0.24);
+          { right, left, rightLength, leftLength, chord } = notesAt(rhythm, bars, bar, step);
+        // Keys and pedal come up a little early, so that the next notes are heard on their own.
+        const held = (n: number, written: number): number =>
+          Math.max(0.12, ringing(rhythm, bars, bar, step, n, written) * length - 0.05);
+        for (const n of right) this.note(engine, n, at, held(n, rightLength), 0.13);
+        for (const n of left) this.note(engine, n, at, held(n, leftLength), 0.24);
         const b = bar,
           s = step;
         // Some browsers do not know their delay.

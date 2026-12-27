@@ -13,7 +13,7 @@ import {
 } from './library';
 import { button, byId, h, svg } from './dom';
 import { BPM, inRange, isPlayable, pickNext, pickTempo, type Turn } from './practice';
-import { CREDIT, RHYTHMS, rhythmById, type Rhythm } from './rhythms';
+import { CREDIT, RHYTHMS, rhythmById, type Hand, type Rhythm } from './rhythms';
 import { chordId, leftNotes, Player } from './sound';
 import { loadSaved, save, type Saved, type Theme } from './storage';
 import {
@@ -443,23 +443,24 @@ function changeTempo(by: number): void {
 // The music goes on while you read, unless you listen to the example.
 function openRhythm(): void {
   const { name, text, count, right, left, pedal } = rhythm;
-  const row = (
-    title: string,
-    cls: string,
-    hand: Readonly<Partial<Record<number, string>>>,
-  ): HTMLElement =>
+  const row = (title: string, cls: string, hand: Hand<string>): HTMLElement =>
     h(
       'tr',
       { class: cls },
       h('th', {}, title),
       ...count.map((_, i) => {
-        const part = hand[i];
+        const [part, length = 0] = hand[i] ?? [];
         return h(
           'td',
           {},
           ...(part
             ? [
-                h('i', { class: part === 'thumb' || part === 'upper two' ? 'part' : '' }),
+                h(
+                  'div',
+                  { class: 'hit' },
+                  h('span', { class: 'held', style: `--steps: ${length}` }),
+                  h('i', { class: part === 'thumb' || part === 'upper two' ? 'part' : '' }),
+                ),
                 h('small', {}, part),
               ]
             : []),
@@ -481,6 +482,7 @@ function openRhythm(): void {
         ...count.map((c) => h('td', { class: /\d/.test(c) ? 'beat' : '' }, c)),
       ),
     ),
+    h('p', {}, 'The lines show how long to hold the keys. Where there is no line, the hand rests.'),
     h('p', {}, h('b', {}, `${pedal}.`)),
     h(
       'p',

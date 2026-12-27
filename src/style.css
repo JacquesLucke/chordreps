@@ -584,7 +584,25 @@ dialog::backdrop {
 .grid td:last-child {
   border-right: 1.5px solid var(--ink);
 }
+.hit {
+  position: relative;
+}
+/* This line goes from the middle of a note to just before the end of its last step. */
+.held {
+  position: absolute;
+  left: 50%;
+  top: calc(50% - 3px);
+  width: calc(var(--steps) * 100% - 50% - 3px);
+  height: 6px;
+  border-radius: 0 3px 3px 0;
+  background: var(--right);
+  opacity: 0.4;
+}
+.lh .held {
+  background: var(--left);
+}
 .grid i {
+  position: relative;
   display: block;
   width: 22px;
   height: 22px;
