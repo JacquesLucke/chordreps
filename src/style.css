@@ -26,6 +26,7 @@
 html,
 body {
   height: 100%;
+  height: 100dvh;
 }
 body {
   margin: 0;
@@ -731,6 +732,11 @@ header .solid {
   fill: currentColor;
   stroke: none;
 }
+/* These two have words next to them, except on a phone on its side. */
+#openFavs svg,
+#openSettings svg {
+  display: none;
+}
 @media (max-width: 700px) {
   .tabs {
     gap: 20px;
@@ -750,5 +756,208 @@ header .solid {
   }
   #rhythms button {
     line-height: 1.2;
+  }
+}
+
+/* On a phone everything is tighter, so that a progression fits without scrolling. The script picks
+   how many chords go in a row. */
+@media (max-width: 700px), (max-height: 500px) {
+  main {
+    padding-block: 0 10px;
+  }
+  .marking {
+    column-gap: 10px;
+  }
+  .marking button {
+    min-height: 42px;
+  }
+  #rhythm {
+    font-size: 21px;
+  }
+  .tempo output {
+    font-size: 17px;
+  }
+  .tempo svg {
+    height: 20px;
+  }
+  #chords,
+  #chords.some,
+  #chords.many {
+    gap: 8px 14px;
+    margin: 4px 0 14px;
+  }
+  .chord {
+    min-height: 0;
+    align-self: start;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+  .chord b {
+    font-size: 17px;
+  }
+  .chord em {
+    font-size: 13px;
+    margin-left: 4px;
+  }
+  .chord .over {
+    margin-left: 4px;
+  }
+  .chord svg {
+    margin-top: 2px;
+  }
+  .chord > span {
+    font-size: 13px;
+  }
+  #bars,
+  .split:has(.bar:nth-child(5)) {
+    row-gap: 8px;
+  }
+  .bar,
+  .split:has(.bar:nth-child(5)) .bar {
+    min-height: 40px;
+  }
+  .bar span {
+    padding: 2px 4px 2px 8px;
+  }
+  .bar b {
+    line-height: 1.25;
+  }
+  /* Four chords in a bar go next to each other, because a second row takes too much height. */
+  .bar:has(span:nth-child(4)) span {
+    flex-basis: 0;
+  }
+  footer button {
+    min-height: 58px;
+  }
+  dialog {
+    max-height: calc(100dvh - 12px);
+    padding: 14px 18px;
+  }
+  dialog h1 {
+    font-size: 22px;
+    margin-bottom: 8px;
+  }
+  /* The way out of a long sheet is always in reach. */
+  .acts,
+  #settingsDlg .acts {
+    position: sticky;
+    bottom: -14px;
+    margin: 12px -18px -14px;
+    padding: 6px 18px;
+    background: var(--paper);
+    border-top: 1.5px solid var(--ink);
+  }
+  #settingsDlg {
+    padding-top: 4px;
+  }
+}
+
+/* On its side, a phone has little height. All buttons go into a column on the right, where the thumb
+   is, and the music gets the full height. */
+@media (max-height: 500px) and (orientation: landscape) {
+  body {
+    display: grid;
+    grid-template: auto 1fr / 1fr 124px;
+    grid-template-areas: 'music tools' 'music play';
+    padding-right: env(safe-area-inset-right);
+  }
+  main {
+    grid-area: music;
+    padding: max(2px, env(safe-area-inset-top)) 16px max(2px, env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
+  }
+  header {
+    grid-area: tools;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: env(safe-area-inset-top) 0 0;
+    border-left: 1.5px solid var(--ink);
+  }
+  header button,
+  #theme,
+  #fullscreen {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+  }
+  #openFavs svg,
+  #openSettings svg {
+    display: block;
+  }
+  /* The words stay for screen readers. */
+  header span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  header:has(#fullscreen[hidden]) #theme {
+    grid-column: span 2;
+  }
+  footer {
+    grid-area: play;
+    grid-template: 1fr 1.2fr 1.6fr / 1fr 1fr;
+    border-top: 1px solid var(--hair);
+    border-left: 1.5px solid var(--ink);
+  }
+  footer button {
+    min-height: 44px;
+    padding: 0 4px;
+  }
+  #favlabel {
+    display: none;
+  }
+  #play,
+  #next {
+    grid-column: span 2;
+    border-left: 0;
+  }
+  #play {
+    border-top: 1px solid var(--hair);
+  }
+  #bars {
+    --size: 22px;
+    --small: 13px;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  #bars.split {
+    grid-template-columns: 1fr 1fr;
+  }
+  #bars:not(.split) .bar:not(:nth-child(4n + 1)),
+  .split .bar:not(:nth-child(2n + 1)) {
+    border-left: 0;
+  }
+  #choices {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .grid {
+    margin: 8px 0;
+  }
+  .grid td {
+    height: 34px;
+  }
+  .cnt td {
+    height: 26px;
+  }
+  .grid small {
+    display: none;
+  }
+  #notice {
+    bottom: 12px;
+  }
+}
+@media (max-width: 700px), (max-height: 500px) {
+  #bars.tight {
+    --size: 18px;
+    --small: 12px;
+    row-gap: 3px;
+  }
+  #bars.tight .bar {
+    min-height: 30px;
   }
 }

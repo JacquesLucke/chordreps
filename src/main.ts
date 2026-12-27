@@ -184,7 +184,7 @@ function show(): void {
       h('div', { class: 'bar' }, ...bar.map((c) => h('span', {}, ...chordName(c, true)))),
     ),
   );
-  fitBars();
+  fit();
   drawFavorite();
   store('history', history);
   el.main.scrollTop = 0;
@@ -231,6 +231,49 @@ function fitBars(): void {
   el.bars.classList.toggle('split', tooNarrow);
 }
 
+// This matches the phone layouts in style.css.
+const phone = window.matchMedia('(max-width: 700px), (max-height: 500px)');
+// Lays out the bars, and on a phone makes the chord pictures as large as they can be without
+// scrolling. If even small pictures do not fit, the bars get smaller too. On larger screens
+// style.css alone decides the sizes.
+function fit(): void {
+  el.chords.style.gridTemplateColumns = '';
+  el.bars.classList.remove('tight');
+  fitBars();
+  if (phone.matches && !fitChords()) {
+    el.bars.classList.add('tight');
+    fitBars();
+    fitChords();
+  }
+  fitNames();
+}
+// Uses the fewest columns that need no scrolling. Returns false if there are none, and leaves the
+// most columns in place then.
+function fitChords(): boolean {
+  const SMALLEST = 84,
+    GAP = 14;
+  const count = el.chords.children.length,
+    fewest = Math.min(count, window.innerWidth > window.innerHeight ? 3 : 2),
+    most = Math.min(count, Math.floor((el.chords.clientWidth + GAP) / (SMALLEST + GAP)));
+  for (let columns = fewest; columns <= most; columns++) {
+    // A single picture in the last row looks lost.
+    if (columns > 2 && count % columns === 1) continue;
+    el.chords.style.gridTemplateColumns = `repeat(${columns}, 1fr)`;
+    if (el.main.scrollHeight <= el.main.clientHeight) return true;
+  }
+  return false;
+}
+// Shortens the inversion over a picture if the name is wider than the picture.
+function fitNames(): void {
+  for (const card of el.chords.children) {
+    const word = card.querySelector('em'),
+      inversion = word?.dataset.inversion as Inversion | undefined;
+    if (!word || !inversion) continue;
+    word.textContent = inversion;
+    if (card.scrollWidth > card.clientWidth) word.textContent = SHORT[inversion];
+  }
+}
+
 // The bars use these short forms.
 const SHORT: Readonly<Record<Inversion, string>> = { root: '', middle: 'mid', backwards: 'bk' };
 // Writes "C", "C middle" or "C middle /G". The inversion is about the right hand, so it goes before
@@ -239,7 +282,7 @@ function chordName(c: PlayedChord, short = false): HTMLElement[] {
   if (c.inversion === 'root') return [h('b', {}, prettyChord(c))];
   return [
     h('b', {}, prettyChord({ ...c, bass: null })),
-    h('em', {}, short ? SHORT[c.inversion] : c.inversion),
+    h('em', { 'data-inversion': c.inversion }, short ? SHORT[c.inversion] : c.inversion),
     ...(c.bass ? [h('b', { class: 'over' }, `/${prettyNote(c.bass)}`)] : []),
   ];
 }
@@ -647,7 +690,7 @@ function drawFavorites(): void {
       );
     });
   el.favList.replaceChildren(
-    ...(rows.length ? rows : [h('p', {}, 'Tap Favorite under a progression to keep it here.')]),
+    ...(rows.length ? rows : [h('p', {}, 'Tap the heart to keep a progression here.')]),
   );
 }
 function openFavorite(p: Progression): void {
@@ -795,9 +838,9 @@ function start(): void {
     if (document.hidden) halt();
   });
 
-  window.addEventListener('resize', fitBars);
+  window.addEventListener('resize', fit);
   // The bars are measured again once the real letters are there.
-  document.fonts.addEventListener('loadingdone', fitBars);
+  document.fonts.addEventListener('loadingdone', fit);
 
   const turn = history[at];
   if (turn && isPlayable(turn, settings)) show();
