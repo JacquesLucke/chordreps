@@ -44,6 +44,7 @@ const EVERYTHING: Settings = {
   extras: EXTRAS,
   inversions: 2,
   chords: ALL_CHORD_KEYS,
+  focus: [],
 };
 const FOUR = rhythmById('hbb'),
   THREE = rhythmById('three');
@@ -167,6 +168,17 @@ describe('progressions', () => {
       const s = { ...EVERYTHING, chords: ALL_CHORD_KEYS.filter((k) => k !== off) };
       expect(PROGRESSIONS.filter((p) => fits(p, s) && p.needs.includes(off))).toEqual([]);
     }
+  });
+  it('only has progressions with one of the chords to focus on, if there are any', () => {
+    const focus = ['F#', 'Bbm'].map(chordKey),
+      has = (p: (typeof PROGRESSIONS)[number]) => p.needs.some((n) => focus.includes(n)),
+      fitting = PROGRESSIONS.filter((p) => fits(p, { ...EVERYTHING, focus }));
+    expect(fitting).toEqual(PROGRESSIONS.filter(has));
+    // One of them is enough.
+    for (const k of focus) expect(fitting.some((p) => !p.needs.includes(k))).toBe(true);
+    const [g7] = loadProgressions(['C | G7']);
+    expect(g7 && fits(g7, { ...EVERYTHING, focus: [chordKey('G')] })).toBe(true);
+    expect(g7 && fits(g7, { ...EVERYTHING, focus: [chordKey('F')] })).toBe(false);
   });
   it('leaves out every kind of chord that is switched off, and has some of each', () => {
     for (const off of EXTRAS) {
@@ -340,6 +352,9 @@ describe('saved data', () => {
       EXTRAS,
     ]);
     expect(decode.settings(JSON.parse(JSON.stringify(EVERYTHING)))).toEqual(EVERYTHING);
+    // Only chords that are switched on can be asked for. Older settings ask for none.
+    expect(decode.settings({ chords: ['0', '7'], focus: ['7', '5', 'x'] })?.focus).toEqual(['7']);
+    expect(decode.settings({ chords: ['0'] })?.focus).toEqual([]);
     // Earlier versions also stored a step and the rhythms to pick from.
     expect(decode.settings({ ...EVERYTHING, step: 9, rhythms: ['hbb'] })).toEqual(EVERYTHING);
   });

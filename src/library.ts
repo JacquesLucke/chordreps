@@ -139,6 +139,9 @@ export interface Settings {
   readonly inversions: InversionMode;
   // These are the chordKeys of the basic chords you know.
   readonly chords: readonly string[];
+  // Every progression has at least one of these chordKeys, which are among the chords you know. If
+  // there are none, any progression will do.
+  readonly focus: readonly string[];
 }
 
 interface ChordGroup {
@@ -161,9 +164,14 @@ export const STARTER: Settings = {
   extras: [],
   inversions: 0,
   chords: CHORD_GROUPS[0].names.map(chordKey),
+  focus: [],
 };
 
 export function fits(p: Progression, s: Settings): boolean {
-  return p.extras.every((e) => s.extras.includes(e)) && p.needs.every((n) => s.chords.includes(n));
+  return (
+    p.extras.every((e) => s.extras.includes(e)) &&
+    p.needs.every((n) => s.chords.includes(n)) &&
+    (!s.focus.length || p.needs.some((n) => s.focus.includes(n)))
+  );
 }
 export const suits = (p: Progression, rhythm: Rhythm): boolean => p.meters.includes(rhythm.meter);

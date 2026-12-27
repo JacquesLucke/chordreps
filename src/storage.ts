@@ -39,12 +39,14 @@ const tempo = (x: unknown): number | null =>
 export const decode = {
   settings(x: unknown): Settings | null {
     if (!isObject(x) || !Array.isArray(x.chords)) return null;
+    const chords = ALL_CHORD_KEYS.filter((k) => list(x.chords).includes(k));
     return {
       extras: Array.isArray(x.extras)
         ? EXTRAS.filter((e) => list(x.extras).includes(e))
         : oldExtras(x),
       inversions: level(x.inversions, STARTER.inversions),
-      chords: ALL_CHORD_KEYS.filter((k) => list(x.chords).includes(k)),
+      chords,
+      focus: chords.filter((k) => list(x.focus).includes(k)),
     };
   },
   favorites: (x: unknown): string[] =>

@@ -65,6 +65,7 @@ const el = {
   settingsDlg: byId('settingsDlg', HTMLDialogElement),
   inversions: byId('inv', HTMLElement),
   chordGroups: byId('chordgroups', HTMLElement),
+  focus: byId('focus', HTMLElement),
   matches: byId('matches', HTMLElement),
   favsDlg: byId('favsDlg', HTMLDialogElement),
   favOnly: byId('favonly', HTMLElement),
@@ -159,7 +160,9 @@ function showEmpty(): void {
   for (const b of [el.fav, el.play, el.back]) b.disabled = true;
   el.emptyText.textContent = favoritesOnly
     ? 'None of your favorites fit your rhythm and the chords you have switched on. Practice everything again, or change those.'
-    : 'Switch on a few more chords.';
+    : settings.focus.length
+      ? 'Switch on a few more chords, or change which ones must be included.'
+      : 'Switch on a few more chords.';
   el.emptyBtn.textContent = favoritesOnly ? 'Open favorites' : 'Change what I can play';
   // Rhythms with four beats suit every progression, so another one would not help.
   el.emptyRhythm.hidden = rhythm.meter === 4;
@@ -532,7 +535,9 @@ function chips<T>(
   );
 }
 function change(part: Partial<Settings>): void {
-  settings = { ...settings, ...part };
+  const { focus, ...rest } = { ...settings, ...part };
+  // A chord that is switched off cannot be asked for.
+  settings = { ...rest, focus: focus.filter((k) => rest.chords.includes(k)) };
   store('settings', settings);
   drawSettings();
 }
@@ -545,6 +550,23 @@ const EXTRA_LABELS: Readonly<Record<Extra, string>> = {
   aug: 'aug',
   slash: 'Slash, like C/G',
 };
+// Builds a titled row of switches, with a button that changes them all.
+function titledRow<T>(
+  title: string,
+  action: HTMLButtonElement | null,
+  options: readonly Option<T>[],
+  selected: readonly T[],
+  choose: (value: T[]) => void,
+): HTMLElement {
+  const row = h('div', { class: 'chips' });
+  chips(row, options, selected, choose);
+  return h(
+    'section',
+    { 'aria-label': title },
+    h('div', { class: 'grouphead' }, h('span', {}, title), action),
+    row,
+  );
+}
 // Builds a titled row of switches, with a button to turn them all on or off.
 function switchRow<T>(
   title: string,
@@ -554,26 +576,36 @@ function switchRow<T>(
 ): HTMLElement {
   const values = options.map((o) => o.value),
     allOn = values.every((v) => selected.includes(v)),
-    row = h('div', { class: 'chips' });
-  const others = selected.filter((v) => !values.includes(v));
-  chips(row, options, selected, choose);
-  return h(
-    'section',
-    { 'aria-label': title },
-    h(
-      'div',
-      { class: 'grouphead' },
-      h('span', {}, title),
-      button(
-        allOn ? 'All off' : 'All on',
-        { 'aria-label': `${title}: ${allOn ? 'all off' : 'all on'}` },
-        () => {
-          choose(allOn ? others : [...others, ...values]);
-        },
-      ),
-    ),
-    row,
+    others = selected.filter((v) => !values.includes(v));
+  const action = button(
+    allOn ? 'All off' : 'All on',
+    { 'aria-label': `${title}: ${allOn ? 'all off' : 'all on'}` },
+    () => {
+      choose(allOn ? others : [...others, ...values]);
+    },
   );
+  return titledRow(title, action, options, selected, choose);
+}
+const chordOption = (name: string): Option<string> => ({
+  label: prettyNote(name).replace('dim', '°'),
+  value: chordKey(name),
+});
+// Offers the chords that are switched on, so that you can train a few of them in particular.
+function drawFocus(): void {
+  const known = CHORD_GROUPS.flatMap((g) => g.names.map(chordOption)).filter((o) =>
+    settings.chords.includes(o.value),
+  );
+  const title = 'Always include one of these',
+    choose = (focus: string[]): void => {
+      change({ focus });
+    };
+  const clear = settings.focus.length
+    ? button('Clear', { 'aria-label': `${title}: clear` }, () => {
+        choose([]);
+      })
+    : null;
+  el.focus.hidden = !known.length;
+  el.focus.replaceChildren(titledRow(title, clear, known, settings.focus, choose));
 }
 function drawSettings(): void {
   segment<Settings['inversions']>(
@@ -590,14 +622,9 @@ function drawSettings(): void {
   );
   el.chordGroups.replaceChildren(
     ...CHORD_GROUPS.map(({ title, names }) =>
-      switchRow(
-        title,
-        names.map((n) => ({ label: prettyNote(n).replace('dim', '°'), value: chordKey(n) })),
-        settings.chords,
-        (chords) => {
-          change({ chords });
-        },
-      ),
+      switchRow(title, names.map(chordOption), settings.chords, (chords) => {
+        change({ chords });
+      }),
     ),
     switchRow(
       'Other kinds of chords',
@@ -608,6 +635,7 @@ function drawSettings(): void {
       },
     ),
   );
+  drawFocus();
   const fitting = PROGRESSIONS.filter((p) => fits(p, settings) && suits(p, rhythm)),
     n = new Set(fitting.map((p) => p.pattern)).size;
   el.matches.textContent = `${n === 1 ? '1 pattern fits' : `${n} patterns fit`}, ${fitting.length} counting every key`;
