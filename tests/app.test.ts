@@ -1,0 +1,218 @@
+import { describe, expect, it } from 'vitest';
+import raw from '../src/progressions.json';
+import { ALL_CHORD_KEYS, CHORD_GROUPS, PROGRESSIONS, STARTER, fits, inAllKeys, originOf, loadProgressions, parseBars, progressionByKey, type Settings } from '../src/library';
+import { pickNext, pickRhythm, pickTempo, type Turn } from '../src/practice';
+import { RHYTHMS, RHYTHM_IDS, rhythmById } from '../src/rhythms';
+import { pianoNote } from '../src/piano';
+import { notesAt } from '../src/sound';
+import { decode } from '../src/storage';
+import { EXTRAS, arrange, chordKey, parseChord, prettyChord, voice, type Chord } from '../src/theory';
+
+const chord = (s: string): Chord => { const c = parseChord(s); if (!c) throw new Error(s); return c; };
+const bars = (s: string) => { const b = parseBars(s); if (!b) throw new Error(s); return b; };
+
+const EVERYTHING: Settings = { extras: EXTRAS, inversions: 2, chords: ALL_CHORD_KEYS, rhythms: RHYTHM_IDS };
+
+describe('chords', () => {
+  it('forms the right-hand shapes', () => {
+    expect(voice(chord('C'), 'root')).toEqual([60, 64, 67]);
+    expect(voice(chord('C'), 'middle')).toEqual([55, 60, 64]);
+    expect(voice(chord('C'), 'backwards')).toEqual([64, 67, 72]);
+    expect(voice(chord('C7'), 'root')).toEqual([58, 64, 67]);            // root moved two keys left
+    expect(voice(chord('Cmaj7'), 'backwards')).toEqual([64, 67, 71]);    // looks like Em
+    expect(voice(chord('Dsus4'), 'root')).toEqual([60, 64, 67]);         // C over D
+  });
+  it('can play chords below or above middle C', () => {
+    expect(voice(chord('G'), 'root')).toEqual([55, 59, 62]);
+    expect(voice(chord('G'), 'root', true)).toEqual([67, 71, 74]);
+    expect(voice(chord('C'), 'root', true)).toEqual([60, 64, 67]);       // no room for it higher up
+    const g = (mode: 0 | 2) => arrange(bars('G | C | D | G'), mode, true).flat().map(c => c.notes);
+    expect(g(0)[0]).toEqual([67, 71, 74]);
+    expect(g(2)[3]).toEqual(g(2)[0]);
+  });
+  it('reads slash chords and spellings', () => {
+    expect(chord('Am7/G:m')).toMatchObject({ name: 'Am7/G', body: 'Am7', bass: 'G', hint: 'middle', extras: ['7ths', 'slash'] });
+    expect(arrange([[chord('C/B')]], 0)[0]?.[0]?.low).toBe(47);
+    expect(chordKey('C#m')).toBe(chordKey('Dbm'));
+    expect(prettyChord(chord('F#m7-5'))).toBe('F♯m7♭5');
+    for (const bad of ['', 'H', 'Cfoo', 'C/', 'C/H', 'C:x']) expect(parseChord(bad)).toBeNull();
+  });
+  it('names inversions only where asked', () => {
+    const used = (mode: 0 | 1 | 2) => arrange(bars('C | Am | F | G7'), mode).flat().map(c => c.inversion);
+    expect(used(0)).toEqual(['root', 'root', 'root', 'root']);
+    expect(used(1)[3]).toBe('root');
+    expect(used(1).slice(0, 3)).toEqual(['root', 'backwards', 'middle']);
+    expect(used(2)[3]).not.toBe('root');
+    expect(arrange(bars('C:m | F'), 2).flat().map(c => c.inversion)).toEqual(['middle', 'root']);   // written inversions win
+  });
+});
+
+describe('chord rows', () => {
+  it('hold all 25 basic chords once, sorted by black keys', () => {
+    expect(new Set(ALL_CHORD_KEYS).size).toBe(25);
+    const black = (name: string) => voice(chord(name), 'root').filter(n => [1, 3, 6, 8, 10].includes(n % 12)).length;
+    expect(CHORD_GROUPS.map(g => [...new Set(g.names.map(black))].sort())).toEqual([[0], [1], [2, 3]]);
+  });
+});
+
+describe('progressions', () => {
+  it('has every pattern once, in all 12 keys', () => {
+    expect(PROGRESSIONS).toHaveLength(raw.length * 12);
+    expect(new Set(PROGRESSIONS.map(p => p.pattern)).size).toBe(raw.length);
+  });
+  it('moves and spells chords for the key', () => {
+    const keys = inAllKeys(['C | G/B | Am7 | Fm']);
+    expect(keys[0]).toBe('C | G/B | Am7 | Fm');
+    expect(keys[2]).toBe('D | A/C# | Bm7 | Gm');
+    expect(keys[3]).toBe('Eb | Bb/D | Cm7 | G#m');
+    expect(keys[9]).toBe('A | E/G# | F#m7 | Dm');
+  });
+  it('has unique codes and keys', () => {
+    expect(new Set(PROGRESSIONS.map(p => p.code)).size).toBe(PROGRESSIONS.length);
+    expect(new Set(PROGRESSIONS.map(p => p.key)).size).toBe(PROGRESSIONS.length);
+  });
+  it('stays on the drawn keyboard with every inversion', () => {
+    const chords = new Map(PROGRESSIONS.flatMap(p => p.bars.flat()).map(c => [c.name, c]));
+    for (const c of chords.values()) for (const i of ['root', 'middle', 'backwards'] as const) for (const high of [false, true]) {
+      const v = voice(c, i, high);
+      expect(new Set(v).size).toBe(v.length);
+      expect(Math.min(...v)).toBeGreaterThanOrEqual(48);
+      expect(Math.max(...v)).toBeLessThanOrEqual(76);
+    }
+  });
+  it('has plenty to start with, and everything once all is switched on', () => {
+    expect(PROGRESSIONS.filter(p => fits(p, STARTER)).length).toBeGreaterThan(50);
+    expect(PROGRESSIONS.filter(p => fits(p, EVERYTHING))).toHaveLength(PROGRESSIONS.length);
+  });
+  it('leaves out every progression with a chord that is switched off', () => {
+    for (const off of ALL_CHORD_KEYS) {
+      const s = { ...EVERYTHING, chords: ALL_CHORD_KEYS.filter(k => k !== off) };
+      expect(PROGRESSIONS.filter(p => fits(p, s) && p.needs.includes(off))).toEqual([]);
+    }
+  });
+  it('leaves out every kind of chord that is switched off, and has some of each', () => {
+    for (const off of EXTRAS) {
+      const without = PROGRESSIONS.filter(p => fits(p, { ...EVERYTHING, extras: EXTRAS.filter(e => e !== off) }));
+      expect(without.some(p => p.extras.includes(off))).toBe(false);
+      expect(without.length).toBeLessThan(PROGRESSIONS.length);
+    }
+    const plain = PROGRESSIONS.filter(p => fits(p, { ...EVERYTHING, extras: [] })).flatMap(p => p.bars.flat());
+    expect(plain.every(c => c.bass === null && (['', 'm'].includes(c.type) || c.body === 'Bdim'))).toBe(true);
+  });
+  it('still opens favorites from an earlier set', () => {
+    const old = 'C Cadd2/E|Bbdim|Ebm7/Db';
+    expect(PROGRESSIONS.some(p => p.key === old)).toBe(false);
+    expect(progressionByKey(old)?.bars).toHaveLength(3);
+    expect(decode.favorites([`4 ${old}`, old, 'C|nope', '5 C|G', '4 '])).toEqual([old]);      // older ones start with a number
+    expect(decode.history([{ key: `3 ${old}`, rhythm: 'hbb' }])[0]?.key).toBe(old);
+  });
+  it('knows how far a progression is from the stored one', () => {
+    PROGRESSIONS.forEach((p, i) => {
+      const o = originOf(p), first = PROGRESSIONS[i - i % 12];
+      expect(o?.stored).toBe(first);
+      expect(o?.shift).toBe([0, 1, 2, 3, 4, 5, 6, -5, -4, -3, -2, -1][i % 12]);
+    });
+    expect(originOf(PROGRESSIONS[2] as (typeof PROGRESSIONS)[number])?.home).toBe('D');
+    expect(loadProgressions(['Caug | Bbdim7 | F#']).map(originOf)).toEqual([undefined]);
+  });
+  it('skips broken rows', () => { expect(loadProgressions([null, 5, ['C'], 'nope', '- | C', '', 'C | -'])).toHaveLength(1); });
+});
+
+describe('practice', () => {
+  it('only gives progressions and rhythms that are switched on, and that suit each other', () => {
+    for (const s of [STARTER, { ...STARTER, chords: ALL_CHORD_KEYS }, { ...EVERYTHING, extras: ['6ths'] }, EVERYTHING] satisfies Settings[]) {
+      let history: Turn[] = [];
+      for (let i = 0; i < 300; i++) {
+        const t = pickNext(PROGRESSIONS, s, history), p = PROGRESSIONS.find(x => x.key === t?.key);
+        if (!t || !p) throw new Error('nothing to play');
+        expect(fits(p, s)).toBe(true);
+        expect(s.rhythms).toContain(t.rhythm);
+        expect(p.meters).toContain(rhythmById(t.rhythm).meter);
+        if (p.bars.some(b => b.length > 1)) expect(rhythmById(t.rhythm).meter).toBe(4);
+        expect(t.key).not.toBe(history.at(-1)?.key);
+        history = [...history, t];
+      }
+    }
+  });
+  it('does not repeat a pattern in another key, and uses every key that fits', () => {
+    let history: Turn[] = [];
+    const seen = new Set<string>(), pattern = (t: Turn) => progressionByKey(t.key)?.pattern;
+    for (let i = 0; i < 400; i++) {
+      const t = pickNext(PROGRESSIONS, EVERYTHING, history);
+      if (!t) throw new Error('nothing to play');
+      expect(history.slice(-40).map(pattern)).not.toContain(pattern(t));
+      seen.add(progressionByKey(t.key)?.bars[0]?.[0]?.root ?? '');
+      history = [...history, t].slice(-60);
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(12);
+  });
+  it('mostly gives 8 bars, from the first chords on', () => {
+    for (const s of [STARTER, EVERYTHING]) {
+      let history: Turn[] = [];
+      for (let i = 0; i < 300; i++) { const t = pickNext(PROGRESSIONS, s, history.slice(-60)); if (t) history = [...history, t]; }
+      const long = history.filter(t => (progressionByKey(t.key)?.bars.length ?? 0) >= 8).length;
+      expect(long).toBeGreaterThan(170);
+      expect(long).toBeLessThan(250);
+    }
+  });
+  it('varies the tempo a little around yours', () => {
+    const around = (bpm: number) => [...new Set([0, 0.2, 0.4, 0.6, 0.8, 0.999].map(r => pickTempo(bpm, () => r)))];
+    expect(around(80)).toEqual([70, 75, 80, 85, 90]);
+    expect(around(40)).toEqual([40, 45, 50]);
+    expect(around(180)).toEqual([170, 175, 180]);
+    expect(decode.history([{ key: 'C|F', rhythm: 'hbb', bpm: 95 }, { key: 'C|F', rhythm: 'hbb', bpm: 'x' }]).map(x => x.bpm)).toEqual([95, null]);
+  });
+  it('copes with nothing, or a single favorite', () => {
+    expect(pickNext(PROGRESSIONS, { ...STARTER, chords: [] }, [])).toBeNull();
+    expect(pickNext(PROGRESSIONS, { ...STARTER, rhythms: [] }, [])).toBeNull();
+    const one = PROGRESSIONS.filter(p => fits(p, STARTER)).slice(0, 1), first = pickNext(one, STARTER, []);
+    expect(first && pickNext(one, STARTER, [first])).not.toBeNull();
+    const [waltz, split] = loadProgressions(['C | F', 'C F | G']);
+    expect(waltz && pickRhythm(waltz, ['three'], 'three')).toBe('three');
+    expect(split && pickRhythm(split, ['three'], null)).toBeUndefined();
+  });
+});
+
+describe('rhythms', () => {
+  it('place every note inside the bar and always sound a new chord', () => {
+    const [bar = []] = arrange(bars('C G/B'), 0);
+    for (const r of RHYTHMS) {
+      for (const hand of [r.right, r.left]) for (const s of Object.keys(hand)) expect(Number(s)).toBeLessThan(r.count.length);
+      expect(notesAt(r, bar, 0).left).toEqual([48]);
+      expect(notesAt(r, bar, r.count.length / 2)).toMatchObject({ left: [47], chord: 1 });
+    }
+  });
+});
+
+describe('piano notes', () => {
+  it('start and end silent, never distort, and ring longer when low', () => {
+    const rate = 44100, loudness = (d: Float32Array, from: number) => Math.hypot(...d.slice(from * rate, from * rate + 4000));
+    const left = [36, 60, 76].map(midi => {
+      const d = pianoNote(midi, rate);
+      expect(d[0]).toBeCloseTo(0);
+      expect(d.at(-1)).toBeCloseTo(0);
+      expect(d.reduce((max, v) => Math.max(max, Math.abs(v)), 0)).toBeCloseTo(1);
+      return loudness(d, 2) / loudness(d, 0.1);
+    });
+    expect(left).toEqual([...left].sort((a, b) => b - a));
+  });
+});
+
+describe('saved data', () => {
+  it('survives anything', () => {
+    for (const junk of [null, 1, 'x', [], {}, { step: 99 }, [null, { key: 'x' }], { '2026-01-01': null }]) {
+      expect(decode.settings(junk)).toBeNull();
+      expect(decode.theme(junk)).toBeNull();
+      expect(decode.favorites(junk)).toEqual([]);
+      expect(decode.history(junk)).toEqual([]);
+    }
+    expect(decode.bpm(9999)).toBe(80);
+    expect(decode.settings({ depth: 7, chords: STARTER.chords, rhythms: ['hbb', 'gone'] })?.rhythms).toEqual(['hbb']);
+    // chord types used to be three levels
+    const old = (depth: number, slash: boolean) => decode.settings({ depth, slash, chords: [], rhythms: [] })?.extras;
+    expect([old(0, false), old(1, true), old(2, true)]).toEqual([[], ['7ths', '6ths', 'slash'], EXTRAS]);
+    expect(decode.settings(JSON.parse(JSON.stringify(EVERYTHING)))).toEqual(EVERYTHING);
+    // saved by the first version, which also stored a step
+    expect(decode.settings({ ...EVERYTHING, step: 9 })).toEqual(EVERYTHING);
+  });
+});

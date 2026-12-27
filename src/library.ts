@@ -1,0 +1,124 @@
+/** The progressions, and what you have switched on. */
+import raw from './progressions.json';
+import { chordKey, inKey, parseChord, pitchClass, type Bar, type Chord, type Extra, type InversionMode } from './theory';
+import { RHYTHMS, RHYTHM_IDS, type Meter, type RhythmId } from './rhythms';
+
+export interface Progression {
+  /** Stable identity: the chords. Favorites are saved under it. */
+  readonly key: string;
+  /** The same for this progression in every key */
+  readonly pattern: string;
+  /** Short label shown on screen, e.g. "E641" */
+  readonly code: string;
+  /** Rhythms with these beats in a bar suit it: 3 only with one chord per bar, as two don't split evenly over 3 beats */
+  readonly meters: readonly Meter[];
+  readonly bars: readonly Bar[];
+  readonly extras: readonly Extra[];
+  readonly needs: readonly string[];
+}
+
+/** "C Am | F | -" to bars; "-" holds the last bar. null if any chord is unreadable. */
+export function parseBars(text: string): Bar[] | null {
+  const bars: Bar[] = [];
+  for (const part of text.split('|').map(s => s.trim())) {
+    if (part === '-') { const last = bars.at(-1); if (!last) return null; bars.push(last); continue; }
+    const chords = part.split(/\s+/).map(parseChord);
+    if (chords.some(c => c === null)) return null;
+    bars.push(chords.filter((c): c is Chord => c !== null));
+  }
+  return bars;
+}
+
+/** The chords as steps from the first one, so that the key does not matter */
+function patternOf(bars: readonly Bar[]): string {
+  const first = pitchClass(bars[0]?.[0]?.root ?? 'C'), step = (note: string): number => (pitchClass(note) - first + 12) % 12;
+  return bars.map(b => b.map(c => `${step(c.root)}${c.type}${c.bass ? `/${step(c.bass)}` : ''}`).join(' ')).join('|');
+}
+
+function hash(s: string): number {
+  let h = 2166136261;
+  for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return h >>> 0;
+}
+
+/** Builds progressions from lines like "C | Am | F G". Unreadable entries are left out. */
+export function loadProgressions(rows: readonly unknown[]): Progression[] {
+  const codes = new Set<string>(), out: Progression[] = [];
+  for (const text of rows) {
+    if (typeof text !== 'string') continue;
+    const bars = parseBars(text);
+    if (!bars) continue;
+    const chords = bars.flat();
+    const key = bars.map(b => b.map(c => c.name).join(' ')).join('|');
+    const letters = 'ABCDEFGHJKLMNPRSTUVWXYZ';
+    let h = hash(key), code: string;
+    do { code = letters.charAt(h % 23) + String(100 + Math.floor(h / 23) % 900); h++; } while (codes.has(code));
+    codes.add(code);
+    out.push({
+      key, code, bars, pattern: patternOf(bars),
+      meters: bars.every(b => b.length === 1) ? [3, 4] : [4],
+      extras: [...new Set(chords.flatMap(c => c.extras))],
+      needs: [...new Set(chords.flatMap(c => c.needs ?? []))]
+    });
+  }
+  return out;
+}
+
+/** Every line in all 12 keys */
+export function inAllKeys(rows: readonly string[]): string[] {
+  return rows.flatMap(row => {
+    const bars = parseBars(row);
+    return bars ? Array.from({ length: 12 }, (_, key) => bars.map(b => b.map(c => inKey(c, key)).join(' ')).join(' | ')) : [];
+  });
+}
+
+export const PROGRESSIONS: readonly Progression[] = loadProgressions(inAllKeys(raw));
+const byKey = new Map(PROGRESSIONS.map(p => [p.key, p]));
+/** Also finds progressions that are no longer in the set, since the key spells out their chords. Keeps old favorites working. */
+export function progressionByKey(key: string): Progression | undefined {
+  const known = byKey.get(key);
+  if (known) return known;
+  const [p] = loadProgressions([key]);
+  if (p?.key !== key) return undefined;
+  byKey.set(key, p);
+  return p;
+}
+
+const stored = new Map(PROGRESSIONS.filter((_, i) => i % 12 === 0).map(p => [p.pattern, p]));
+/** The pattern as stored, in C, and how many keys this progression is from there, the short way: -5 (down) to 6 (up). Nothing for old favorites that are no longer in the set. */
+export function originOf(p: Progression): { readonly stored: Progression; readonly shift: number; readonly home: string } | undefined {
+  const origin = stored.get(p.pattern), from = origin?.bars[0]?.[0], to = p.bars[0]?.[0], c = parseChord('C');
+  if (!origin || !from || !to || !c) return undefined;
+  const up = (pitchClass(to.root) - pitchClass(from.root) + 12) % 12;
+  return { stored: origin, shift: up > 6 ? up - 12 : up, home: inKey(c, up) };
+}
+
+export interface Settings {
+  /** Kinds of chords switched on besides plain ones */
+  readonly extras: readonly Extra[];
+  readonly inversions: InversionMode;
+  /** chordKeys of the basic chords you know */
+  readonly chords: readonly string[];
+  readonly rhythms: readonly RhythmId[];
+}
+
+interface ChordGroup { readonly title: string; readonly names: readonly string[] }
+/** The basic chords, easiest first: the fewer black keys, the easier the shape */
+export const CHORD_GROUPS: readonly [ChordGroup, ...ChordGroup[]] = [
+  { title: 'White keys only', names: ['C', 'Dm', 'Em', 'F', 'G', 'Am', 'Bdim'] },
+  { title: 'One black key', names: ['D', 'E', 'A', 'Bb', 'Cm', 'Fm', 'Gm', 'Bm'] },
+  { title: 'Two or three black keys', names: ['Db', 'Eb', 'Ab', 'B', 'F#', 'C#m', 'Ebm', 'F#m', 'G#m', 'Bbm'] }
+];
+export const ALL_CHORD_KEYS: readonly string[] = CHORD_GROUPS.flatMap(g => g.names).map(chordKey);
+
+/** What is switched on at the first visit: the white-key chords and the first two rhythms */
+export const STARTER: Settings = {
+  extras: [], inversions: 0,
+  chords: CHORD_GROUPS[0].names.map(chordKey),
+  rhythms: RHYTHM_IDS.slice(0, 2)
+};
+
+export function fits(p: Progression, s: Settings): boolean {
+  return p.extras.every(e => s.extras.includes(e)) && p.needs.every(n => s.chords.includes(n))
+    && RHYTHMS.some(r => p.meters.includes(r.meter) && s.rhythms.includes(r.id));
+}
