@@ -514,15 +514,17 @@ function toggleHear(): void {
 // The music goes on while you choose, and then with the new rhythm.
 function openChoices(): void {
   el.choices.replaceChildren(
-    ...RHYTHMS.map((r) =>
-      button(r.name, { 'aria-pressed': r.id === rhythm.id }, () => {
+    ...RHYTHMS.map((r) => {
+      const choice = button(r.name, { 'aria-pressed': r.id === rhythm.id }, () => {
         el.chooseDlg.close();
         if (r.id === rhythm.id) return;
         rhythm = r;
         store('rhythm', r.id);
         go(refresh);
-      }),
-    ),
+      });
+      choice.append(' ', h('small', {}, r.time));
+      return choice;
+    }),
   );
   el.chooseDlg.showModal();
 }

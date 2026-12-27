@@ -170,9 +170,18 @@ main {
   column-gap: 24px;
 }
 #choices button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   text-align: left;
   padding-inline: 0;
   border-bottom: 1px solid var(--hair);
+}
+#choices small {
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 400;
 }
 #choices [aria-pressed='true'] {
   font-weight: 600;

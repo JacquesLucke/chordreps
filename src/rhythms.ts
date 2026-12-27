@@ -16,6 +16,8 @@ export interface Rhythm {
   readonly name: string;
   // This is the number of beats in a bar.
   readonly meter: Meter;
+  // This is the time signature, as written.
+  readonly time: '3/4' | '4/4' | '6/8' | '12/8';
   // This is what you count on each step of a bar.
   readonly count: readonly string[];
   readonly right: Hand<RightPart>;
@@ -55,6 +57,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   lnrc: {
     name: 'Left note / right chord',
     meter: 4,
+    time: '4/4',
     count: C8,
     pedal: 'No pedal',
     right: all([2, 6], 'chord', 2),
@@ -64,6 +67,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   straight: {
     name: 'Straight beat',
     meter: 4,
+    time: '4/4',
     count: C8,
     pedal: 'Pedal, fresh on every chord',
     right: all([0, 2, 4, 6], 'chord', 2),
@@ -74,6 +78,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   hbb: {
     name: 'Half beat bounce',
     meter: 4,
+    time: '4/4',
     count: C8,
     pedal: 'Pedal, fresh on every chord',
     right: all([0, 2, 4, 6], 'chord', 2),
@@ -83,6 +88,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   oompah: {
     name: 'Oom pah',
     meter: 4,
+    time: '4/4',
     count: C8,
     pedal: 'No pedal',
     right: all([0, 2, 4, 6], 'chord', 2),
@@ -92,6 +98,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   oompahpah: {
     name: 'Oom pah pah',
     meter: 3,
+    time: '3/4',
     count: C6,
     pedal: 'No pedal',
     right: all([2, 4], 'chord', 2),
@@ -102,6 +109,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   split68: {
     name: '6/8 split',
     meter: 3,
+    time: '6/8',
     count: ['1', '2', '3', '4', '5', '6'],
     pedal: 'Pedal down for the whole bar',
     right: { 2: ['thumb', 1], 3: ['upper two', 1], 4: ['thumb', 1] },
@@ -111,6 +119,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   split: {
     name: 'Split chord',
     meter: 4,
+    time: '4/4',
     count: C8,
     pedal: 'Pedal down for the whole chord',
     right: { 0: ['chord', 1], ...all([1, 3, 5, 7], 'thumb', 1), ...all([2, 4, 6], 'upper two', 1) },
@@ -120,6 +129,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   shuffle: {
     name: '12/8 country shuffle',
     meter: 4,
+    time: '12/8',
     count: ['1', '2', '3', '1', '2', '3', '1', '2', '3', '1', '2', '3'],
     pedal: 'Pedal, fresh every bar',
     right: { ...all([2, 5, 8, 11], 'thumb', 1), ...all([3, 9], 'upper two', 2) },
@@ -129,6 +139,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   twist: {
     name: 'Twist',
     meter: 4,
+    time: '4/4',
     count: C8,
     pedal: 'No pedal',
     right: all([0, 1, 2, 3, 4, 5, 6, 7], 'chord', 1),
@@ -138,6 +149,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   static: {
     name: 'Static broken chord',
     meter: 4,
+    time: '4/4',
     count: C8,
     pedal: 'Pedal, fresh on every chord',
     right: { 0: ['chord', 4], 4: ['thumb', 1], 5: ['upper two', 3] },
@@ -147,6 +159,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   three: {
     name: '3 beat bounce',
     meter: 3,
+    time: '3/4',
     count: C6,
     pedal: 'Pedal, fresh every bar',
     right: all([0, 2, 4], 'chord', 2),
@@ -156,6 +169,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   bossa: {
     name: 'Bossa nova bounce',
     meter: 4,
+    time: '4/4',
     count: C8,
     pedal: 'Pedal is optional',
     right: { ...all([0, 3], 'chord', 3), 6: ['chord', 2] },
@@ -165,6 +179,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   twist2: {
     name: 'Twist #2',
     meter: 4,
+    time: '4/4',
     count: C8,
     pedal: 'No pedal',
     right: { ...all([1, 5], 'chord', 2), 7: ['chord', 1] },
@@ -174,6 +189,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
   reggae: {
     name: 'Reggae basic bang',
     meter: 4,
+    time: '4/4',
     count: ['1', '', '&', '', '2', '', '&', '', '3', '', '&', '', '4', '', '&', ''],
     pedal: 'No pedal',
     right: all([2, 6, 10, 14], 'chord', 1),
