@@ -194,9 +194,17 @@ const lowNote = (name: string): number => {
   return p < 5 ? 48 + p : 36 + p;
 };
 
-// Returns the 3rd and 5th of a chord for the left hand.
-export function leftHand(c: Chord): { third: number; fifth: number; fifthBelow: number } {
-  const root = lowNote(c.root),
+// Returns the left hand's main note. It goes up an octave if the hands would be far apart otherwise,
+// but only if even the 5th above it, or the raised 5th, stays below the right hand.
+function lowNear(name: string, right: readonly number[]): number {
+  const low = lowNote(name),
+    RAISED_FIFTH = 8;
+  return low + 12 + RAISED_FIFTH < Math.min(...right) ? low + 12 : low;
+}
+
+// Returns the 3rd and 5th for the left hand of a chord that has its root as the low note.
+export function leftHand(c: PlayedChord): { third: number; fifth: number; fifthBelow: number } {
+  const root = c.low,
     [, third, fifth] = isShape(c.type) ? SHAPES[c.type].triad : major;
   return { third: root + third, fifth: root + fifth, fifthBelow: root + fifth - 12 };
 }
@@ -227,7 +235,7 @@ export function arrange(bars: readonly Bar[], mode: InversionMode, high = false)
       }
       const notes = voice(c, inversion, high);
       previous = notes;
-      return { ...c, inversion, notes, low: lowNote(c.bass ?? c.root) };
+      return { ...c, inversion, notes, low: lowNear(c.bass ?? c.root, notes) };
     }),
   );
 }

@@ -227,10 +227,6 @@ main {
   width: 100%;
   margin-top: 4px;
 }
-.chord > span {
-  color: var(--left);
-  font-size: 14px;
-}
 em {
   font-size: 15px;
 }
@@ -251,7 +247,10 @@ em {
 .d {
   fill: #c8102e;
 }
-.d[cy='16.5'] {
+.d.left {
+  fill: #0a50a8;
+}
+.d.onblack {
   stroke: #fff;
   stroke-width: 0.7;
 }
@@ -804,9 +803,6 @@ header .solid {
   }
   .chord svg {
     margin-top: 2px;
-  }
-  .chord > span {
-    font-size: 13px;
   }
   #bars,
   .split:has(.bar:nth-child(5)) {

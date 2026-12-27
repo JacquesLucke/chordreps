@@ -17,7 +17,7 @@ import {
 import { isPlayable, pickNext, pickTempo, type Turn } from '../src/practice';
 import { RHYTHMS, rhythmById } from '../src/rhythms';
 import { pianoNote } from '../src/piano';
-import { notesAt } from '../src/sound';
+import { leftNotes, notesAt } from '../src/sound';
 import { decode } from '../src/storage';
 import { arrange, chordKey, parseChord, prettyChord, voice, type Chord } from '../src/theory';
 
@@ -323,6 +323,33 @@ describe('rhythms', () => {
       expect(notesAt(r, bar, 0).left).toEqual([48]);
       expect(notesAt(r, bar, r.count.length / 2)).toMatchObject({ left: [47], chord: 1 });
     }
+  });
+});
+
+describe('left-hand notes', () => {
+  const shown = (id: 'lnrc' | 'oompah' | 'split68' | 'twist', s: string) =>
+    [...leftNotes(rhythmById(id), arrange(bars(s), 0)).values()].map((notes) => [...notes]);
+  it('are the ones that the rhythm plays', () => {
+    expect(shown('lnrc', 'C')).toEqual([[48]]);
+    expect(shown('oompah', 'C | G')).toEqual([
+      [48, 43],
+      [43, 38],
+    ]);
+    expect(shown('split68', 'C')).toEqual([[48, 55]]);
+    expect(shown('twist', 'Am')).toEqual([[45, 48, 52]]);
+  });
+  it('go up with the right hand', () => {
+    const [f] = arrange(bars('F'), 0, true).flat();
+    expect(f).toMatchObject({ low: 53, notes: [65, 69, 72] });
+    expect([...leftNotes(rhythmById('oompah'), arrange(bars('F'), 0, true)).values()]).toEqual([
+      new Set([53, 48]),
+    ]);
+    // There is no room between the hands here.
+    expect(arrange(bars('F'), 0).flat()[0]?.low).toBe(41);
+  });
+  it('leave out what a short chord or a slash chord does not get', () => {
+    expect(shown('oompah', 'C G')).toEqual([[48], [43]]);
+    expect(shown('oompah', 'C/E')).toEqual([[52]]);
   });
 });
 

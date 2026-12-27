@@ -14,7 +14,7 @@ import {
 import { button, byId, h, svg } from './dom';
 import { BPM, inRange, isPlayable, pickNext, pickTempo, type Turn } from './practice';
 import { CREDIT, RHYTHMS, rhythmById, type Rhythm } from './rhythms';
-import { Player } from './sound';
+import { chordId, leftNotes, Player } from './sound';
 import { loadSaved, save, type Saved, type Theme } from './storage';
 import {
   arrange,
@@ -204,9 +204,14 @@ function show(): void {
   el.rhythmName.textContent = rhythm.name;
   drawTempo();
 
-  const used = new Map(current.bars.flat().map((c) => [`${c.name} ${c.inversion}`, c]));
+  const used = new Map(current.bars.flat().map((c) => [chordId(c), c])),
+    left = leftNotes(rhythm, current.bars),
+    // All pictures show the same keys, so that they are easy to compare.
+    lowest = Math.min(...[...left.values()].flatMap((notes) => [...notes]));
   el.chords.className = used.size > 12 ? 'many' : used.size > 6 ? 'some' : '';
-  el.chords.replaceChildren(...[...used.values()].map(chordCard));
+  el.chords.replaceChildren(
+    ...[...used].map(([id, c]) => chordCard(c, [...(left.get(id) ?? [])], lowest)),
+  );
   el.bars.replaceChildren(
     ...current.bars.map((bar) =>
       h('div', { class: 'bar' }, ...bar.map((c) => h('span', {}, ...chordName(c, true)))),
@@ -326,30 +331,38 @@ function chordName(c: PlayedChord, short = false): HTMLElement[] {
     ...(c.bass ? [h('b', { class: 'over' }, `/${prettyNote(c.bass)}`)] : []),
   ];
 }
-function chordCard(c: PlayedChord): HTMLElement {
+function chordCard(c: PlayedChord, left: readonly number[], lowest: number): HTMLElement {
   const card = button('', { class: 'chord', 'aria-label': `Hear ${prettyChord(c)}` }, () => {
     halt();
     player.chord(c).catch(soundFailed);
   });
-  card.append(
-    ...chordName(c),
-    keyboard(c.notes),
-    h('span', {}, `Left hand ${prettyNote(c.bass ?? c.root)}`),
-  );
+  card.append(...chordName(c), keyboard(c.notes, left, lowest));
   return card;
 }
 
-// Draws the keys from C3 to E5, with the notes to play in red and a mark under middle C.
-function keyboard(notes: readonly number[]): SVGSVGElement {
+// Draws the keys up to E5, with the right hand in red, the left hand in blue and a mark under middle
+// C. The keys start at C3, or further down if the lowest note needs it.
+function keyboard(
+  right: readonly number[],
+  left: readonly number[] = [],
+  lowest = 48,
+): SVGSVGElement {
   const OFFSETS = [0, 0.5, 1, 1.5, 2, 3, 3.5, 4, 4.5, 5, 5.5, 6],
     W = 10,
-    LOW = 48,
+    // These are C3, F2, C2 and B1.
+    LOW = [48, 41, 36].find((k) => k <= lowest) ?? 35,
     HIGH = 76;
-  const x = (midi: number): number =>
-    (OFFSETS[midi % 12] ?? 0) + 7 * (Math.floor(midi / 12) - LOW / 12);
+  const place = (midi: number): number => (OFFSETS[midi % 12] ?? 0) + 7 * Math.floor(midi / 12),
+    x = (midi: number): number => place(midi) - place(LOW);
   const isBlack = (midi: number): boolean => x(midi) % 1 !== 0;
   const keys = Array.from({ length: HIGH - LOW + 1 }, (_, i) => LOW + i),
     white = keys.filter((k) => !isBlack(k));
+  // Half a dot goes over a dot of the other hand, when both hands play the same key.
+  const dot = (k: number, cls: string, half = false): SVGPathElement =>
+    svg('path', {
+      class: isBlack(k) ? `${cls} onblack` : cls,
+      d: `M${x(k) * W + 5} ${isBlack(k) ? 20.5 : 34.5}a4 4 0 0 1 0-8${half ? '' : 'a4 4 0 0 1 0 8'}z`,
+    });
   return svg(
     'svg',
     { viewBox: `-.5 -.5 ${white.length * W + 1} 45`, 'aria-hidden': true },
@@ -357,9 +370,8 @@ function keyboard(notes: readonly number[]): SVGSVGElement {
     ...keys
       .filter(isBlack)
       .map((k) => svg('rect', { class: 'k', x: x(k) * W + 2, y: 0, width: 6, height: 23 })),
-    ...notes.map((k) =>
-      svg('circle', { class: 'd', cx: x(k) * W + 5, cy: isBlack(k) ? 16.5 : 30.5, r: 4 }),
-    ),
+    ...right.map((k) => dot(k, 'd')),
+    ...left.map((k) => dot(k, 'd left', right.includes(k))),
     svg('path', { class: 'mid', d: `M${x(60) * W + 5} 39.5l3 4.5h-6z` }),
   );
 }

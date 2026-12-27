@@ -37,6 +37,26 @@ export function notesAt(rhythm: Rhythm, bar: readonly PlayedChord[], step: numbe
   return { right, left: left ? [low(left)] : [], chord: index };
 }
 
+// This is the same for chords that are played the same way.
+export const chordId = (c: PlayedChord): string => `${c.name} ${c.inversion}`;
+// Returns all left-hand notes that the rhythm plays with each chord, by chord id.
+export function leftNotes(
+  rhythm: Rhythm,
+  bars: readonly (readonly PlayedChord[])[],
+): Map<string, Set<number>> {
+  const found = new Map<string, Set<number>>();
+  for (const bar of bars)
+    for (let step = 0; step < rhythm.count.length; step++) {
+      const { left, chord } = notesAt(rhythm, bar, step),
+        c = bar[chord];
+      if (!c) continue;
+      const notes = found.get(chordId(c)) ?? new Set();
+      for (const n of left) notes.add(n);
+      found.set(chordId(c), notes);
+    }
+  return found;
+}
+
 // Plays a note computed earlier, with a slightly different touch each time. A harder touch is
 // brighter, not just louder.
 export function playNote(
