@@ -1,7 +1,7 @@
 // This file handles everything saved on this device. Saved data is checked on the way in, and
 // anything unusable falls back to a default.
 import { ALL_CHORD_KEYS, STARTER, progressionByKey, type Settings } from './library';
-import { isRhythmId } from './rhythms';
+import { RHYTHM_IDS, isRhythmId, type RhythmId } from './rhythms';
 import { EXTRAS, type Extra } from './theory';
 import { BPM, type Turn } from './practice';
 
@@ -11,6 +11,8 @@ export interface Saved {
   settings: Settings | null;
   favorites: string[];
   favoritesOnly: boolean;
+  // This is the rhythm you chose. It stays until you choose another one.
+  rhythm: RhythmId;
   // This is the tempo you set. Each progression is played near it.
   bpm: number;
   // This is null when the app follows the device.
@@ -36,14 +38,13 @@ const tempo = (x: unknown): number | null =>
 
 export const decode = {
   settings(x: unknown): Settings | null {
-    if (!isObject(x) || !Array.isArray(x.chords) || !Array.isArray(x.rhythms)) return null;
+    if (!isObject(x) || !Array.isArray(x.chords)) return null;
     return {
       extras: Array.isArray(x.extras)
         ? EXTRAS.filter((e) => list(x.extras).includes(e))
         : oldExtras(x),
       inversions: level(x.inversions, STARTER.inversions),
       chords: ALL_CHORD_KEYS.filter((k) => list(x.chords).includes(k)),
-      rhythms: x.rhythms.filter(isRhythmId),
     };
   },
   favorites: (x: unknown): string[] =>
@@ -51,18 +52,15 @@ export const decode = {
       (k) => progressionByKey(k) !== undefined,
     ),
   favoritesOnly: (x: unknown): boolean => x === true,
+  rhythm: (x: unknown): RhythmId => (isRhythmId(x) ? x : RHYTHM_IDS[0]),
   bpm: (x: unknown): number => tempo(x) ?? BPM.initial,
   theme: (x: unknown): Theme | null => (x === 'light' || x === 'dark' ? x : null),
   history: (x: unknown): Turn[] =>
     list(x).flatMap((t) =>
-      isObject(t) &&
-      typeof t.key === 'string' &&
-      isRhythmId(t.rhythm) &&
-      progressionByKey(currentKey(t.key))
+      isObject(t) && typeof t.key === 'string' && progressionByKey(currentKey(t.key))
         ? [
             {
               key: currentKey(t.key),
-              rhythm: t.rhythm,
               bpm: tempo(t.bpm),
               high: t.high === true,
               chosen: t.chosen === true,
@@ -91,6 +89,7 @@ export function loadSaved(): Saved {
     settings: decode.settings(read('settings')),
     favorites: decode.favorites(read('favorites') ?? read('favourites')),
     favoritesOnly: decode.favoritesOnly(read('favoritesOnly') ?? read('favouritesOnly')),
+    rhythm: decode.rhythm(read('rhythm')),
     bpm: decode.bpm(read('bpm')),
     theme: decode.theme(read('theme')),
     history: decode.history(read('history')),

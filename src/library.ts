@@ -10,7 +10,7 @@ import {
   type Extra,
   type InversionMode,
 } from './theory';
-import { RHYTHMS, RHYTHM_IDS, type Meter, type RhythmId } from './rhythms';
+import type { Meter, Rhythm } from './rhythms';
 
 export interface Progression {
   // The chords are the stable identity. Favorites are saved under it.
@@ -139,7 +139,6 @@ export interface Settings {
   readonly inversions: InversionMode;
   // These are the chordKeys of the basic chords you know.
   readonly chords: readonly string[];
-  readonly rhythms: readonly RhythmId[];
 }
 
 interface ChordGroup {
@@ -157,18 +156,14 @@ export const CHORD_GROUPS: readonly [ChordGroup, ...ChordGroup[]] = [
 ];
 export const ALL_CHORD_KEYS: readonly string[] = CHORD_GROUPS.flatMap((g) => g.names).map(chordKey);
 
-// The white-key chords and the first two rhythms are switched on at the first visit.
+// The white-key chords are switched on at the first visit.
 export const STARTER: Settings = {
   extras: [],
   inversions: 0,
   chords: CHORD_GROUPS[0].names.map(chordKey),
-  rhythms: RHYTHM_IDS.slice(0, 2),
 };
 
 export function fits(p: Progression, s: Settings): boolean {
-  return (
-    p.extras.every((e) => s.extras.includes(e)) &&
-    p.needs.every((n) => s.chords.includes(n)) &&
-    RHYTHMS.some((r) => p.meters.includes(r.meter) && s.rhythms.includes(r.id))
-  );
+  return p.extras.every((e) => s.extras.includes(e)) && p.needs.every((n) => s.chords.includes(n));
 }
+export const suits = (p: Progression, rhythm: Rhythm): boolean => p.meters.includes(rhythm.meter);

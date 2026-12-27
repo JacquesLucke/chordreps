@@ -11,10 +11,11 @@ import {
   loadProgressions,
   parseBars,
   progressionByKey,
+  suits,
   type Settings,
 } from '../src/library';
-import { pickNext, pickRhythm, pickTempo, type Turn } from '../src/practice';
-import { RHYTHMS, RHYTHM_IDS, rhythmById } from '../src/rhythms';
+import { isPlayable, pickNext, pickTempo, type Turn } from '../src/practice';
+import { RHYTHMS, rhythmById } from '../src/rhythms';
 import { pianoNote } from '../src/piano';
 import { notesAt } from '../src/sound';
 import { decode } from '../src/storage';
@@ -43,8 +44,9 @@ const EVERYTHING: Settings = {
   extras: EXTRAS,
   inversions: 2,
   chords: ALL_CHORD_KEYS,
-  rhythms: RHYTHM_IDS,
 };
+const FOUR = rhythmById('hbb'),
+  THREE = rhythmById('three');
 
 describe('chords', () => {
   it('forms the right-hand shapes', () => {
@@ -187,7 +189,7 @@ describe('progressions', () => {
     expect(progressionByKey(old)?.bars).toHaveLength(3);
     // Older keys start with a number.
     expect(decode.favorites([`4 ${old}`, old, 'C|nope', '5 C|G', '4 '])).toEqual([old]);
-    expect(decode.history([{ key: `3 ${old}`, rhythm: 'hbb' }])[0]?.key).toBe(old);
+    expect(decode.history([{ key: `3 ${old}` }])[0]?.key).toBe(old);
   });
   it('knows how far a progression is from the stored one', () => {
     PROGRESSIONS.forEach((p, i) => {
@@ -205,7 +207,7 @@ describe('progressions', () => {
 });
 
 describe('practice', () => {
-  it('only gives progressions and rhythms that are switched on, and that suit each other', () => {
+  it('only gives progressions that are switched on and suit the rhythm', () => {
     for (const s of [
       STARTER,
       { ...STARTER, chords: ALL_CHORD_KEYS },
@@ -214,13 +216,13 @@ describe('practice', () => {
     ] satisfies Settings[]) {
       let history: Turn[] = [];
       for (let i = 0; i < 300; i++) {
-        const t = pickNext(PROGRESSIONS, s, history),
+        const rhythm = i % 2 ? THREE : FOUR,
+          t = pickNext(PROGRESSIONS, s, rhythm, history),
           p = PROGRESSIONS.find((x) => x.key === t?.key);
         if (!t || !p) throw new Error('nothing to play');
         expect(fits(p, s)).toBe(true);
-        expect(s.rhythms).toContain(t.rhythm);
-        expect(p.meters).toContain(rhythmById(t.rhythm).meter);
-        if (p.bars.some((b) => b.length > 1)) expect(rhythmById(t.rhythm).meter).toBe(4);
+        expect(suits(p, rhythm)).toBe(true);
+        if (rhythm === THREE) expect(p.bars.every((b) => b.length === 1)).toBe(true);
         expect(t.key).not.toBe(history.at(-1)?.key);
         history = [...history, t];
       }
@@ -231,7 +233,7 @@ describe('practice', () => {
     const seen = new Set<string>(),
       pattern = (t: Turn) => progressionByKey(t.key)?.pattern;
     for (let i = 0; i < 400; i++) {
-      const t = pickNext(PROGRESSIONS, EVERYTHING, history);
+      const t = pickNext(PROGRESSIONS, EVERYTHING, FOUR, history);
       if (!t) throw new Error('nothing to play');
       expect(history.slice(-40).map(pattern)).not.toContain(pattern(t));
       seen.add(progressionByKey(t.key)?.bars[0]?.[0]?.root ?? '');
@@ -243,7 +245,7 @@ describe('practice', () => {
     for (const s of [STARTER, EVERYTHING]) {
       let history: Turn[] = [];
       for (let i = 0; i < 300; i++) {
-        const t = pickNext(PROGRESSIONS, s, history.slice(-60));
+        const t = pickNext(PROGRESSIONS, s, FOUR, history.slice(-60));
         if (t) history = [...history, t];
       }
       const long = history.filter((t) => (progressionByKey(t.key)?.bars.length ?? 0) >= 8).length;
@@ -261,21 +263,23 @@ describe('practice', () => {
     expect(
       decode
         .history([
-          { key: 'C|F', rhythm: 'hbb', bpm: 95 },
-          { key: 'C|F', rhythm: 'hbb', bpm: 'x' },
+          { key: 'C|F', bpm: 95 },
+          { key: 'C|F', bpm: 'x' },
         ])
         .map((x) => x.bpm),
     ).toEqual([95, null]);
   });
   it('copes with nothing, or a single favorite', () => {
-    expect(pickNext(PROGRESSIONS, { ...STARTER, chords: [] }, [])).toBeNull();
-    expect(pickNext(PROGRESSIONS, { ...STARTER, rhythms: [] }, [])).toBeNull();
+    expect(pickNext(PROGRESSIONS, { ...STARTER, chords: [] }, FOUR, [])).toBeNull();
     const one = PROGRESSIONS.filter((p) => fits(p, STARTER)).slice(0, 1),
-      first = pickNext(one, STARTER, []);
-    expect(first && pickNext(one, STARTER, [first])).not.toBeNull();
-    const [waltz, split] = loadProgressions(['C | F', 'C F | G']);
-    expect(waltz && pickRhythm(waltz, ['three'], 'three')).toBe('three');
-    expect(split && pickRhythm(split, ['three'], null)).toBeUndefined();
+      first = pickNext(one, STARTER, FOUR, []);
+    expect(first && pickNext(one, STARTER, FOUR, [first])).not.toBeNull();
+    const split = loadProgressions(['C F | G']);
+    expect(pickNext(split, STARTER, THREE, [])).toBeNull();
+    // Even a favorite you opened yourself has to suit the rhythm.
+    const turn: Turn = { key: 'C F|G', bpm: null, high: false, chosen: true };
+    expect(isPlayable(turn, STARTER, FOUR)).toBe(true);
+    expect(isPlayable(turn, STARTER, THREE)).toBe(false);
   });
 });
 
@@ -325,19 +329,18 @@ describe('saved data', () => {
       expect(decode.history(junk)).toEqual([]);
     }
     expect(decode.bpm(9999)).toBe(80);
-    expect(
-      decode.settings({ depth: 7, chords: STARTER.chords, rhythms: ['hbb', 'gone'] })?.rhythms,
-    ).toEqual(['hbb']);
+    expect(decode.rhythm('three')).toBe('three');
+    for (const bad of [null, 'gone', 3]) expect(decode.rhythm(bad)).toBe('lnrc');
     // Chord types used to be three levels.
     const old = (depth: number, slash: boolean) =>
-      decode.settings({ depth, slash, chords: [], rhythms: [] })?.extras;
+      decode.settings({ depth, slash, chords: [] })?.extras;
     expect([old(0, false), old(1, true), old(2, true)]).toEqual([
       [],
       ['7ths', '6ths', 'slash'],
       EXTRAS,
     ]);
     expect(decode.settings(JSON.parse(JSON.stringify(EVERYTHING)))).toEqual(EVERYTHING);
-    // The first version also stored a step.
-    expect(decode.settings({ ...EVERYTHING, step: 9 })).toEqual(EVERYTHING);
+    // Earlier versions also stored a step and the rhythms to pick from.
+    expect(decode.settings({ ...EVERYTHING, step: 9, rhythms: ['hbb'] })).toEqual(EVERYTHING);
   });
 });

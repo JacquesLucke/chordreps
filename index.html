@@ -69,6 +69,7 @@
         <h1>Nothing matches yet</h1>
         <p id="emptytext"></p>
         <button type="button" id="emptybtn" class="main">Change what I can play</button>
+        <button type="button" id="emptyRhythm">Choose a rhythm</button>
       </section>
     </main>
 
@@ -94,8 +95,8 @@
     <dialog id="chooseDlg">
       <h1>Choose a rhythm</h1>
       <div id="choices"></div>
-      <p class="credit" id="chooseNote">
-        The gray ones have three beats and need one chord per bar.
+      <p class="credit">
+        Rhythms with three beats only go with progressions that have one chord per bar.
       </p>
       <p class="acts"><button type="button" data-close autofocus>Cancel</button></p>
     </dialog>
@@ -106,23 +107,11 @@
       <p class="acts"><button type="button" class="main" data-close autofocus>Done</button></p>
     </dialog>
 
-    <dialog id="settingsDlg" aria-label="What I can play">
-      <div class="tabs" role="tablist">
-        <button type="button" role="tab" id="chordsTab" aria-controls="chordsPage">Chords</button>
-        <button type="button" role="tab" id="rhythmsTab" aria-controls="rhythmsPage">
-          Rhythms
-        </button>
-      </div>
-      <div class="pages">
-        <section id="chordsPage" role="tabpanel" aria-labelledby="chordsTab">
-          <div id="chordgroups"></div>
-          <div class="grouphead" id="invhead">Inversions</div>
-          <div class="seg" id="inv" role="group" aria-labelledby="invhead"></div>
-        </section>
-        <section id="rhythmsPage" role="tabpanel" aria-labelledby="rhythmsTab">
-          <div class="chips" id="rhythms"></div>
-        </section>
-      </div>
+    <dialog id="settingsDlg">
+      <h1>What I can play</h1>
+      <div id="chordgroups"></div>
+      <div class="grouphead" id="invhead">Inversions</div>
+      <div class="seg" id="inv" role="group" aria-labelledby="invhead"></div>
       <p class="acts">
         <span id="matches"></span
         ><button type="button" class="main" data-close autofocus>Practice</button>
@@ -132,6 +121,9 @@
     <dialog id="favsDlg">
       <h1>Favorites</h1>
       <div class="seg" id="favonly"></div>
+      <p class="credit" id="favNote" hidden>
+        The gray ones have two chords in a bar and do not suit a rhythm with three beats.
+      </p>
       <div id="favlist"></div>
       <p class="acts"><button type="button" class="main" data-close>Done</button></p>
     </dialog>

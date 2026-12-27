@@ -7,11 +7,12 @@ import {
   fits,
   originOf,
   progressionByKey,
+  suits,
   type Progression,
   type Settings,
 } from './library';
 import { button, byId, h, svg } from './dom';
-import { BPM, inRange, isPlayable, pickNext, pickRhythm, pickTempo, type Turn } from './practice';
+import { BPM, inRange, isPlayable, pickNext, pickTempo, type Turn } from './practice';
 import { CREDIT, RHYTHMS, rhythmById, type Rhythm } from './rhythms';
 import { Player } from './sound';
 import { loadSaved, save, type Saved, type Theme } from './storage';
@@ -32,6 +33,7 @@ const el = {
   card: byId('card', HTMLElement),
   empty: byId('empty', HTMLElement),
   emptyText: byId('emptytext', HTMLElement),
+  emptyRhythm: byId('emptyRhythm', HTMLButtonElement),
   emptyBtn: byId('emptybtn', HTMLButtonElement),
   openFavs: byId('openFavs', HTMLButtonElement),
   openSettings: byId('openSettings', HTMLButtonElement),
@@ -57,21 +59,16 @@ const el = {
   hear: byId('hear', HTMLButtonElement),
   chooseDlg: byId('chooseDlg', HTMLDialogElement),
   choices: byId('choices', HTMLElement),
-  chooseNote: byId('chooseNote', HTMLElement),
   aboutDlg: byId('aboutDlg', HTMLDialogElement),
   aboutCode: byId('aboutCode', HTMLElement),
   about: byId('about', HTMLElement),
   settingsDlg: byId('settingsDlg', HTMLDialogElement),
-  chordsTab: byId('chordsTab', HTMLButtonElement),
-  rhythmsTab: byId('rhythmsTab', HTMLButtonElement),
-  chordsPage: byId('chordsPage', HTMLElement),
-  rhythmsPage: byId('rhythmsPage', HTMLElement),
   inversions: byId('inv', HTMLElement),
   chordGroups: byId('chordgroups', HTMLElement),
-  rhythms: byId('rhythms', HTMLElement),
   matches: byId('matches', HTMLElement),
   favsDlg: byId('favsDlg', HTMLDialogElement),
   favOnly: byId('favonly', HTMLElement),
+  favNote: byId('favNote', HTMLElement),
   favList: byId('favlist', HTMLElement),
 };
 
@@ -101,13 +98,13 @@ const saved = loadSaved();
 let settings: Settings = saved.settings ?? STARTER;
 let favorites = saved.favorites;
 let favoritesOnly = saved.favoritesOnly;
+let rhythm: Rhythm = rhythmById(saved.rhythm);
 let bpm = saved.bpm;
 let history = saved.history;
 let at = history.length - 1;
 
 interface Current {
   readonly progression: Progression;
-  readonly rhythm: Rhythm;
   readonly bars: PlayedChord[][];
 }
 let current: Current | null = null;
@@ -119,13 +116,23 @@ function setTurn(turn: Turn): void {
   store('history', history);
 }
 
+// Finds the nearest earlier (-1) or later (1) turn that suits the rhythm. Older turns may not, since
+// you can choose another rhythm at any time.
+function nearest(step: -1 | 1): number | undefined {
+  for (let i = at + step; i >= 0 && i < history.length; i += step) {
+    const p = progressionByKey(history[i]?.key ?? '');
+    if (p && suits(p, rhythm)) return i;
+  }
+  return undefined;
+}
 function next(): void {
-  if (at < history.length - 1) at++;
+  const later = nearest(1);
+  if (later !== undefined) at = later;
   else {
     const pool = favoritesOnly
       ? favorites.flatMap((key) => progressionByKey(key) ?? [])
       : PROGRESSIONS;
-    const turn = pickNext(pool, settings, history);
+    const turn = pickNext(pool, settings, rhythm, history);
     if (!turn) {
       showEmpty();
       return;
@@ -136,8 +143,9 @@ function next(): void {
   show();
 }
 function back(): void {
-  if (at <= 0) return;
-  at--;
+  const earlier = nearest(-1);
+  if (earlier === undefined) return;
+  at = earlier;
   show();
 }
 
@@ -150,9 +158,11 @@ function showEmpty(): void {
   el.empty.hidden = false;
   for (const b of [el.fav, el.play, el.back]) b.disabled = true;
   el.emptyText.textContent = favoritesOnly
-    ? 'None of your favorites fit the chords and rhythms you have switched on. Practice everything again, or switch on more.'
-    : 'Switch on a few more chords or rhythms.';
+    ? 'None of your favorites fit your rhythm and the chords you have switched on. Practice everything again, or change those.'
+    : 'Switch on a few more chords.';
   el.emptyBtn.textContent = favoritesOnly ? 'Open favorites' : 'Change what I can play';
+  // Rhythms with four beats suit every progression, so another one would not help.
+  el.emptyRhythm.hidden = rhythm.meter === 4;
 }
 
 function show(): void {
@@ -165,15 +175,14 @@ function show(): void {
   }
   current = {
     progression,
-    rhythm: rhythmById(turn.rhythm),
     bars: arrange(progression.bars, settings.inversions, turn.high),
   };
   el.card.hidden = false;
   el.empty.hidden = true;
   el.fav.disabled = el.play.disabled = false;
-  el.back.disabled = at <= 0;
+  el.back.disabled = nearest(-1) === undefined;
   el.code.textContent = progression.code;
-  el.rhythmName.textContent = current.rhythm.name;
+  el.rhythmName.textContent = rhythm.name;
   drawTempo();
 
   const used = new Map(current.bars.flat().map((c) => [`${c.name} ${c.inversion}`, c]));
@@ -353,7 +362,7 @@ function togglePlay(): void {
   el.play.textContent = 'Stop';
   let lit: Element | undefined;
   player
-    .loop(current.bars, current.rhythm, tempo, (bar, chord) => {
+    .loop(current.bars, rhythm, tempo, (bar, chord) => {
       const cell = el.bars.children[bar]?.children[chord];
       if (cell === lit) return;
       lit?.classList.remove('now');
@@ -389,9 +398,8 @@ function changeTempo(by: number): void {
 // This section explains a rhythm and lets you choose another one.
 
 function openRhythm(): void {
-  if (!current) return;
   halt();
-  const { name, text, count, right, left, pedal } = current.rhythm;
+  const { name, text, count, right, left, pedal } = rhythm;
   const row = (
     title: string,
     cls: string,
@@ -443,7 +451,7 @@ function openRhythm(): void {
 }
 function toggleHear(): void {
   const c = parseChord('C');
-  if (playing || !current || !c) {
+  if (playing || !c) {
     halt();
     return;
   }
@@ -452,32 +460,25 @@ function toggleHear(): void {
   el.hear.textContent = 'Stop';
   const rows = [...el.rhythmBody.querySelectorAll('tr')].map((r) => [...r.querySelectorAll('td')]);
   player
-    .loop(arrange([[c]], 0), current.rhythm, tempo, (_bar, _chord, step) => {
+    .loop(arrange([[c]], 0), rhythm, tempo, (_bar, _chord, step) => {
       for (const cells of rows)
         cells.forEach((cell, i) => cell.classList.toggle('now', i === step));
     })
     .catch(soundFailed);
 }
-// Lists every rhythm, also the ones that Next does not use because they are switched off.
 function openChoices(): void {
-  const turn = history[at];
-  if (!turn || !current) return;
   halt();
-  const { meters } = current.progression;
   el.choices.replaceChildren(
     ...RHYTHMS.map((r) =>
-      button(
-        r.name,
-        { disabled: !meters.includes(r.meter), 'aria-pressed': r.id === turn.rhythm },
-        () => {
-          el.chooseDlg.close();
-          setTurn({ ...turn, rhythm: r.id });
-          show();
-        },
-      ),
+      button(r.name, { 'aria-pressed': r.id === rhythm.id }, () => {
+        el.chooseDlg.close();
+        if (r.id === rhythm.id) return;
+        rhythm = r;
+        store('rhythm', r.id);
+        refresh();
+      }),
     ),
   );
-  el.chooseNote.hidden = RHYTHMS.every((r) => meters.includes(r.meter));
   el.chooseDlg.showModal();
 }
 
@@ -594,56 +595,30 @@ function drawSettings(): void {
       },
     ),
   );
-  chips(
-    el.rhythms,
-    RHYTHMS.map((r) => ({ label: r.name, value: r.id })),
-    settings.rhythms,
-    (rhythms) => {
-      change({ rhythms });
-    },
-  );
-  const fitting = PROGRESSIONS.filter((p) => fits(p, settings)),
+  const fitting = PROGRESSIONS.filter((p) => fits(p, settings) && suits(p, rhythm)),
     n = new Set(fitting.map((p) => p.pattern)).size;
   el.matches.textContent = `${n === 1 ? '1 pattern fits' : `${n} patterns fit`}, ${fitting.length} counting every key`;
-}
-function showPage(page: 'chords' | 'rhythms'): void {
-  for (const [tab, section, on] of [
-    [el.chordsTab, el.chordsPage, page === 'chords'],
-    [el.rhythmsTab, el.rhythmsPage, page === 'rhythms'],
-  ] as const) {
-    tab.setAttribute('aria-selected', String(on));
-    section.classList.toggle('off', !on);
-  }
-  el.settingsDlg.scrollTop = 0;
 }
 function openSettings(): void {
   halt();
   drawSettings();
-  showPage('chords');
   el.settingsDlg.showModal();
 }
 
-// Runs after settings or favorites changed. Keeps the current progression if it still fits, and
-// moves on otherwise.
-function refresh(rhythmsToo: boolean): void {
-  // Anything ahead was picked with the old settings.
+// Runs after the rhythm, settings or favorites changed. Keeps the current progression if it still
+// fits, and moves on otherwise.
+function refresh(): void {
+  // Anything ahead was picked with the old choices.
   history = history.slice(0, at + 1);
-  const turn = history[at],
-    progression = turn && progressionByKey(turn.key);
+  const turn = history[at];
   if (
     !turn ||
-    !progression ||
-    !isPlayable(turn, settings) ||
+    !isPlayable(turn, settings, rhythm) ||
     (favoritesOnly && !favorites.includes(turn.key))
   ) {
     next();
     return;
   }
-  const rhythm =
-    !rhythmsToo || settings.rhythms.includes(turn.rhythm)
-      ? turn.rhythm
-      : (pickRhythm(progression, settings.rhythms, null) ?? turn.rhythm);
-  setTurn({ ...turn, rhythm });
   show();
 }
 
@@ -668,43 +643,35 @@ function drawFavorites(): void {
       drawFavorites();
     },
   );
-  const rows = favorites
-    .flatMap((key) => progressionByKey(key) ?? [])
-    .map((p) => {
-      const open = button('', { class: 'open' }, () => {
-        openFavorite(p);
-      });
-      const text = p.bars
-        .slice(0, 8)
-        .map((b) => b.map(prettyChord).join(' '))
-        .join(' | ');
-      open.append(h('b', {}, p.code), p.bars.length > 8 ? `${text} …` : text);
-      return h(
-        'div',
-        {},
-        open,
-        button('Remove', { 'aria-label': `Remove ${p.code}` }, () => {
-          setFavorites(favorites.filter((k) => k !== p.key));
-          drawFavorites();
-        }),
-      );
+  const shown = favorites.flatMap((key) => progressionByKey(key) ?? []);
+  el.favNote.hidden = shown.every((p) => suits(p, rhythm));
+  const rows = shown.map((p) => {
+    const open = button('', { class: 'open', disabled: !suits(p, rhythm) }, () => {
+      openFavorite(p);
     });
+    const text = p.bars
+      .slice(0, 8)
+      .map((b) => b.map(prettyChord).join(' '))
+      .join(' | ');
+    open.append(h('b', {}, p.code), p.bars.length > 8 ? `${text} …` : text);
+    return h(
+      'div',
+      {},
+      open,
+      button('Remove', { 'aria-label': `Remove ${p.code}` }, () => {
+        setFavorites(favorites.filter((k) => k !== p.key));
+        drawFavorites();
+      }),
+    );
+  });
   el.favList.replaceChildren(
     ...(rows.length ? rows : [h('p', {}, 'Tap the heart to keep a progression here.')]),
   );
 }
 function openFavorite(p: Progression): void {
-  const rhythm =
-    pickRhythm(p, settings.rhythms, null) ??
-    pickRhythm(
-      p,
-      RHYTHMS.map((r) => r.id),
-      null,
-    );
-  if (!rhythm) return;
   history = [
     ...history.slice(0, at + 1),
-    { key: p.key, rhythm, bpm: pickTempo(bpm), high: Math.random() < 0.5, chosen: true },
+    { key: p.key, bpm: pickTempo(bpm), high: Math.random() < 0.5, chosen: true },
   ].slice(-60);
   at = history.length - 1;
   el.favsDlg.close();
@@ -782,13 +749,8 @@ function start(): void {
   el.code.addEventListener('click', openAbout);
   el.hear.addEventListener('click', toggleHear);
   el.chooseRhythm.addEventListener('click', openChoices);
+  el.emptyRhythm.addEventListener('click', openChoices);
   el.openSettings.addEventListener('click', openSettings);
-  el.chordsTab.addEventListener('click', () => {
-    showPage('chords');
-  });
-  el.rhythmsTab.addEventListener('click', () => {
-    showPage('rhythms');
-  });
   el.theme.addEventListener('click', toggleTheme);
   deviceDark.addEventListener('change', drawTheme);
   drawTheme();
@@ -809,10 +771,10 @@ function start(): void {
   });
   el.settingsDlg.addEventListener('close', () => {
     store('settings', settings);
-    refresh(true);
+    refresh();
   });
   el.favsDlg.addEventListener('close', () => {
-    refresh(false);
+    refresh();
   });
   for (const dialog of document.querySelectorAll('dialog')) {
     dialog.addEventListener('click', (e) => {
@@ -843,7 +805,7 @@ function start(): void {
   document.fonts.addEventListener('loadingdone', fit);
 
   const turn = history[at];
-  if (turn && isPlayable(turn, settings)) show();
+  if (turn && isPlayable(turn, settings, rhythm)) show();
   else next();
   if (!saved.settings) openSettings();
 }

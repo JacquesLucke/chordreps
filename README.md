@@ -15,7 +15,7 @@ npm run format   # Format the code with Prettier.
 
 `src/progressions.json` holds common chord patterns from the McGill Billboard annotations
 ([CC0, copy on GitHub](https://github.com/boomerr1/The-McGill-Billboard-Project)), plus some textbook ones.
-Each is stored once, in C. The app plays it in a random key that fits the chords you know.
+Each is stored once, in C. The app plays it in a random key that fits the chords you know, with the rhythm you choose.
 To rebuild it, download that copy and run:
 
 ```sh
