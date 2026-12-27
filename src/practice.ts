@@ -34,9 +34,17 @@ export function pickNext(
   history: readonly Turn[],
   random: Random = Math.random,
 ): Turn | null {
+  const all = pool.filter((p) => fits(p, settings) && suits(p, rhythm)),
+    others = all.filter((p) => p.key !== history.at(-1)?.key),
+    playable = others.length ? others : all;
+  // Each chord in training gets the same share, even if few progressions have it.
+  const target = pick(
+    settings.training.filter((k) => playable.some((p) => p.needs.includes(k))),
+    random,
+  );
   const patterns = new Map<string, Progression[]>();
-  for (const p of pool)
-    if (fits(p, settings) && suits(p, rhythm))
+  for (const p of playable)
+    if (target === undefined || p.needs.includes(target))
       patterns.set(p.pattern, [...(patterns.get(p.pattern) ?? []), p]);
   const avoid = Math.min(40, Math.floor(patterns.size * 0.7));
   const recent = new Set(
@@ -46,9 +54,8 @@ export function pickNext(
   const wantLong = random() < LONG_SHARE,
     wanted = open.filter(([p]) => p && p.bars.length >= 8 === wantLong);
   const keys = pick(wanted.length ? wanted : open, random) ?? [];
-  const unplayed = keys.filter((p) => !history.some((t) => t.key === p.key)),
-    notLast = keys.filter((p) => p.key !== history.at(-1)?.key);
-  const p = pick([unplayed, notLast, keys].find((some) => some.length) ?? [], random);
+  const unplayed = keys.filter((p) => !history.some((t) => t.key === p.key));
+  const p = pick(unplayed.length ? unplayed : keys, random);
   return p ? { key: p.key, bpm: null, high: random() < 0.5, chosen: false } : null;
 }
 

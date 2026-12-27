@@ -466,9 +466,6 @@ dialog::backdrop {
   min-width: 66px;
   padding-inline: 4px;
 }
-#chordgroups section:last-child .chips button {
-  padding-inline: 14px;
-}
 .seg [aria-pressed='true'],
 .chips [aria-pressed='true'] {
   background: var(--ink);
@@ -481,6 +478,87 @@ dialog::backdrop {
   min-height: 36px;
   align-items: center;
   color: var(--soft);
+}
+
+#chordgroups .note {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+#chordgroups h2 {
+  margin: 14px 0 6px;
+}
+#chordgroups h2 small {
+  margin-left: 10px;
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 400;
+}
+/* A line above each group and below the last one shows which chords belong to it. */
+#chordgroups details {
+  border-top: 1px solid var(--hair);
+}
+#chordgroups details:last-child {
+  border-bottom: 1px solid var(--hair);
+}
+#chordgroups details .chips {
+  padding-bottom: 17px;
+}
+#chordgroups summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  cursor: pointer;
+}
+#chordgroups [open] summary {
+  font-weight: 600;
+}
+#chordgroups summary::after {
+  content: '+';
+  width: 24px;
+  text-align: right;
+  font-size: 20px;
+}
+#chordgroups details[open] summary::after {
+  content: '−';
+}
+#chordgroups summary small {
+  margin-left: auto;
+  color: var(--soft);
+}
+#chordgroups .chips button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#peek {
+  position: fixed;
+  z-index: 1;
+  width: 230px;
+  padding: 8px 12px 10px;
+  background: var(--paper);
+  border: 1.5px solid var(--ink);
+  pointer-events: none;
+}
+#peek b {
+  font-size: 20px;
+  font-weight: 600;
+}
+#peek svg {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+#move .seg {
+  flex: 0 1 420px;
+  flex-wrap: nowrap;
+}
+#move .seg button {
+  flex: 1 1 auto;
+  min-height: 48px;
+  white-space: nowrap;
+}
+#move span {
+  flex: none;
 }
 
 .grid {
@@ -666,6 +744,10 @@ header .solid {
   fill: currentColor;
   stroke: none;
 }
+/* New users should find this one first. */
+#openSettings {
+  color: var(--ink);
+}
 /* These two have words next to them, except on a phone on its side. */
 #openFavs svg,
 #openSettings svg {
@@ -792,6 +874,23 @@ header .solid {
     min-height: 28px;
     font-size: 14px;
   }
+  #chordgroups h2 {
+    margin: 8px 0 4px;
+  }
+  #chordgroups details .chips {
+    padding-bottom: 13px;
+  }
+  #chordgroups summary {
+    min-height: 40px;
+    font-size: 15px;
+  }
+  #move span {
+    font-size: 15px;
+  }
+  #settingsDlg #move .seg button {
+    min-height: 48px;
+    padding-inline: 4px;
+  }
 }
 /* Eight chords go in a row, or seven on the narrowest phones, so that the white keys take only one. */
 @media (max-width: 700px) {
@@ -799,16 +898,19 @@ header .solid {
     --columns: 8;
   }
   .chips button {
-    flex-basis: min(66px, 100% / var(--columns));
-    min-width: 0;
-    padding-inline: 0;
-  }
-  #chordgroups section:last-child .chips button {
-    flex-basis: auto;
-    padding-inline: 11px;
+    min-width: min(66px, 100% / var(--columns) + 1px);
+    padding-inline: 2px;
   }
 }
 @media (max-width: 359px) {
+  #move {
+    gap: 8px;
+  }
+  #move span,
+  #settingsDlg #move .seg button {
+    font-size: 13px;
+    padding-inline: 2px;
+  }
   .chips {
     --columns: 7;
   }

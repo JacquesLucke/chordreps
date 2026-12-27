@@ -17,15 +17,14 @@ import { CREDIT, RHYTHMS, rhythmById, type Rhythm } from './rhythms';
 import { Player } from './sound';
 import { loadSaved, save, type Saved, type Theme } from './storage';
 import {
-  EXTRAS,
   arrange,
-  chordKey,
   parseChord,
   prettyChord,
   prettyNote,
-  type Extra,
+  type Chord,
   type Inversion,
   type PlayedChord,
+  voice,
 } from './theory';
 
 const el = {
@@ -65,7 +64,13 @@ const el = {
   settingsDlg: byId('settingsDlg', HTMLDialogElement),
   inversions: byId('inv', HTMLElement),
   chordGroups: byId('chordgroups', HTMLElement),
-  focus: byId('focus', HTMLElement),
+  slash: byId('slash', HTMLElement),
+  done: byId('done', HTMLElement),
+  practice: byId('practice', HTMLButtonElement),
+  move: byId('move', HTMLElement),
+  moveHead: byId('movehead', HTMLElement),
+  moveTo: byId('moveto', HTMLElement),
+  peek: byId('peek', HTMLElement),
   matches: byId('matches', HTMLElement),
   favsDlg: byId('favsDlg', HTMLDialogElement),
   favOnly: byId('favonly', HTMLElement),
@@ -160,10 +165,12 @@ function showEmpty(): void {
   for (const b of [el.fav, el.play, el.back]) b.disabled = true;
   el.emptyText.textContent = favoritesOnly
     ? 'None of your favorites fit your rhythm and the chords you have switched on. Practice everything again, or change those.'
-    : settings.focus.length
-      ? 'Switch on a few more chords, or change which ones must be included.'
-      : 'Switch on a few more chords.';
-  el.emptyBtn.textContent = favoritesOnly ? 'Open favorites' : 'Change what I can play';
+    : settings.slash === 2
+      ? 'No progression with a slash chord fits. Add a few more chords, or allow slash chords without training them.'
+      : settings.training.length
+        ? 'No progression has a chord in focus and otherwise only chords you know. Add a few more chords to either.'
+        : 'Add a few more chords to the ones you know.';
+  el.emptyBtn.textContent = favoritesOnly ? 'Open favorites' : 'Choose chords';
   // Rhythms with four beats suit every progression, so another one would not help.
   el.emptyRhythm.hidden = rhythm.meter === 4;
 }
@@ -520,64 +527,171 @@ function segment<T>(
 }
 const toggled = <T>(items: readonly T[], item: T): T[] =>
   items.includes(item) ? items.filter((i) => i !== item) : [...items, item];
-function chips<T>(
-  box: HTMLElement,
-  options: readonly Option<T>[],
-  selected: readonly T[],
-  choose: (value: T[]) => void,
-): void {
-  box.replaceChildren(
-    ...options.map((o) =>
-      button(o.label, { 'aria-pressed': selected.includes(o.value) }, () => {
-        choose(toggled(selected, o.value));
+function change(part: Partial<Settings>): void {
+  settings = { ...settings, ...part };
+  store('settings', settings);
+  drawSettings();
+}
+
+type Place = 'training' | 'known' | 'unknown';
+const PLACES: readonly (Option<Place> & { readonly hint: string })[] = [
+  {
+    label: 'Focus',
+    value: 'training',
+    hint: 'Practice these now: every progression has at least one chord in focus',
+  },
+  {
+    label: 'Known',
+    value: 'known',
+    hint: 'You can play these: they may come up in any progression',
+  },
+  { label: 'Later', value: 'unknown', hint: 'Not learned yet: these never come up' },
+];
+const placeOf = (key: string): Place =>
+  settings.training.includes(key) ? 'training' : settings.known.includes(key) ? 'known' : 'unknown';
+// These chords are selected, to be moved together.
+let selected: readonly string[] = [];
+// These groups of unknown chords were opened or closed by hand.
+const opened = new Map<string, boolean>();
+
+function moveSelected(to: Place): void {
+  const rest = (keys: readonly string[]): string[] => keys.filter((k) => !selected.includes(k)),
+    known = rest(settings.known),
+    training = rest(settings.training);
+  if (to === 'known') known.push(...selected);
+  if (to === 'training') training.push(...selected);
+  selected = [];
+  change({ known, training });
+  // The button that was pressed is gone now.
+  el.practice.focus({ preventScroll: true });
+}
+// While chords are selected, the bottom row asks where to move them.
+function drawMove(): void {
+  el.move.hidden = !selected.length;
+  el.done.hidden = selected.length > 0;
+  el.moveHead.textContent = `Move ${selected.length} to`;
+  el.moveTo.replaceChildren(
+    ...PLACES.map(({ label, value, hint }) =>
+      button(label, { title: hint, disabled: selected.every((k) => placeOf(k) === value) }, () => {
+        moveSelected(value);
       }),
     ),
   );
 }
-function change(part: Partial<Settings>): void {
-  const { focus, ...rest } = { ...settings, ...part };
-  // A chord that is switched off cannot be asked for.
-  settings = { ...rest, focus: focus.filter((k) => rest.chords.includes(k)) };
-  store('settings', settings);
-  drawSettings();
+
+// This shows how a chord looks while the mouse is over it, or while a finger is held on it.
+let peekTimer: ReturnType<typeof setTimeout> | undefined;
+// The finger was held long enough to show the chord, so lifting it must not select the chord.
+let held = false;
+function hidePeek(): void {
+  clearTimeout(peekTimer);
+  el.peek.hidden = true;
 }
-const EXTRA_LABELS: Readonly<Record<Extra, string>> = {
-  '7ths': '7ths',
-  '6ths': '6ths',
-  '9ths': '9ths, 11ths',
-  sus: 'sus',
-  dim: 'dim',
-  aug: 'aug',
-  slash: 'Slash, like C/G',
-};
-// Builds a titled row of switches.
-function switchRow<T>(
-  title: string,
-  options: readonly Option<T>[],
-  selected: readonly T[],
-  choose: (value: T[]) => void,
-): HTMLElement {
-  const row = h('div', { class: 'chips' });
-  chips(row, options, selected, choose);
-  return h('section', { 'aria-label': title }, h('div', { class: 'grouphead' }, title), row);
+function showPeek(chip: HTMLElement, c: Chord): void {
+  const GAP = 8;
+  el.peek.replaceChildren(h('b', {}, prettyChord(c)), keyboard(voice(c, 'root')));
+  el.peek.hidden = false;
+  const at = chip.getBoundingClientRect(),
+    { width, height } = el.peek.getBoundingClientRect(),
+    left = at.left + at.width / 2 - width / 2,
+    above = at.top - height - GAP;
+  el.peek.style.left = `${Math.max(GAP, Math.min(left, window.innerWidth - width - GAP))}px`;
+  // A finger would cover it below the chord, so it only goes there if there is no room above.
+  el.peek.style.top = `${above >= GAP ? above : at.bottom + GAP}px`;
 }
-const chordOption = (name: string): Option<string> => ({
-  label: prettyNote(name).replace('dim', '°'),
-  value: chordKey(name),
-});
-// Offers the chords that are switched on, so that you can train a few of them in particular.
-function drawFocus(): void {
-  const known = CHORD_GROUPS.flatMap((g) => g.names.map(chordOption)).filter((o) =>
-    settings.chords.includes(o.value),
-  );
-  el.focus.hidden = !known.length;
-  el.focus.replaceChildren(
-    switchRow('Always include one of these', known, settings.focus, (focus) => {
-      change({ focus });
+function addPeek(chip: HTMLElement, c: Chord): void {
+  chip.addEventListener('pointerenter', (e) => {
+    if (e.pointerType !== 'mouse') return;
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(showPeek, 200, chip, c);
+  });
+  chip.addEventListener('pointerdown', (e) => {
+    held = false;
+    if (e.pointerType === 'mouse') return;
+    clearTimeout(peekTimer);
+    peekTimer = setTimeout(() => {
+      held = true;
+      showPeek(chip, c);
+    }, 400);
+  });
+  chip.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'mouse') hidePeek();
+  });
+  // The browser cancels a touch when it turns into scrolling.
+  for (const type of ['pointerleave', 'pointercancel'] as const)
+    chip.addEventListener(type, hidePeek);
+  // Holding a finger down would also open the menu of the browser.
+  chip.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+  });
+}
+function chordChips(chords: readonly Chord[]): HTMLElement {
+  return h(
+    'div',
+    { class: 'chips' },
+    ...chords.map((c) => {
+      const chip = button(prettyChord(c), { 'aria-pressed': selected.includes(c.key) }, () => {
+        if (held) {
+          held = false;
+          return;
+        }
+        selected = toggled(selected, c.key);
+        chip.setAttribute('aria-pressed', String(selected.includes(c.key)));
+        drawMove();
+      });
+      addPeek(chip, c);
+      return chip;
     }),
   );
 }
+function drawChords(fitting: readonly Progression[]): void {
+  const all = CHORD_GROUPS.flatMap((g) => g.chords),
+    at = (place: Place): Chord[] => all.filter((c) => placeOf(c.key) === place);
+  const section = (title: string, hint: string, ...content: (HTMLElement | null)[]): HTMLElement =>
+    h('section', { 'aria-label': title }, h('h2', {}, title, h('small', {}, hint)), ...content);
+  const note = (text: string): HTMLElement => h('p', { class: 'note' }, text);
+
+  const training = at('training'),
+    known = at('known'),
+    idle = training.filter((c) => !fitting.some((p) => p.needs.includes(c.key)));
+  const groups = CHORD_GROUPS.map(({ title, chords }) => ({
+    title,
+    chords: chords.filter((c) => placeOf(c.key) === 'unknown'),
+  })).filter((g) => g.chords.length);
+  el.chordGroups.replaceChildren(
+    section(
+      'Focus',
+      'one of these in every progression',
+      training.length ? chordChips(training) : note('Tap chords below to move them here.'),
+      idle.length
+        ? note(
+            `Nothing to play yet with ${idle.map(prettyChord).join(', ')}. Add more chords you know${settings.slash === 2 ? ', or do not train slash chords at the same time' : ''}.`,
+          )
+        : null,
+    ),
+    section('Known', 'may come up too', known.length ? chordChips(known) : note('None yet.')),
+    section(
+      'Later',
+      'never come up, easy to hard',
+      ...(groups.length ? [] : [note('None. You know them all!')]),
+      ...groups.map(({ title, chords }, i) => {
+        const group = h(
+          'details',
+          { open: opened.get(title) ?? i === 0 },
+          h('summary', {}, title, h('small', {}, String(chords.length))),
+          chordChips(chords),
+        );
+        // This runs before the group opens or closes.
+        group.querySelector('summary')?.addEventListener('click', () => {
+          opened.set(title, !group.open);
+        });
+        return group;
+      }),
+    ),
+  );
+}
 function drawSettings(): void {
+  hidePeek();
   segment<Settings['inversions']>(
     el.inversions,
     [
@@ -590,28 +704,27 @@ function drawSettings(): void {
       change({ inversions });
     },
   );
-  el.chordGroups.replaceChildren(
-    ...CHORD_GROUPS.map(({ title, names }) =>
-      switchRow(title, names.map(chordOption), settings.chords, (chords) => {
-        change({ chords });
-      }),
-    ),
-    switchRow(
-      'Other kinds of chords',
-      EXTRAS.map((value) => ({ label: EXTRA_LABELS[value], value })),
-      settings.extras,
-      (extras) => {
-        change({ extras });
-      },
-    ),
+  segment<Settings['slash']>(
+    el.slash,
+    [
+      { label: 'Not yet', value: 0 },
+      { label: 'Allowed', value: 1 },
+      { label: 'Train', value: 2 },
+    ],
+    settings.slash,
+    (slash) => {
+      change({ slash });
+    },
   );
-  drawFocus();
   const fitting = PROGRESSIONS.filter((p) => fits(p, settings) && suits(p, rhythm)),
     n = new Set(fitting.map((p) => p.pattern)).size;
+  drawChords(fitting);
+  drawMove();
   el.matches.textContent = `${n === 1 ? '1 pattern fits' : `${n} patterns fit`}, ${fitting.length} counting every key`;
 }
 function openSettings(): void {
   halt();
+  selected = [];
   drawSettings();
   el.settingsDlg.showModal();
 }
@@ -780,7 +893,9 @@ function start(): void {
     if (favoritesOnly) openFavorites();
     else openSettings();
   });
+  el.settingsDlg.addEventListener('scroll', hidePeek);
   el.settingsDlg.addEventListener('close', () => {
+    hidePeek();
     store('settings', settings);
     refresh();
   });
@@ -818,7 +933,6 @@ function start(): void {
   const turn = history[at];
   if (turn && isPlayable(turn, settings, rhythm)) show();
   else next();
-  if (!saved.settings) openSettings();
 }
 
 const unexpected = (): void => {

@@ -21,12 +21,12 @@
           /></svg
         ><span>Favorites</span>
       </button>
-      <button type="button" id="openSettings" title="What I can play">
+      <button type="button" id="openSettings" title="Choose chords">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M2 5h8M16 5h2M2 15h2M10 15h8" />
           <circle cx="13" cy="5" r="2.6" />
           <circle cx="7" cy="15" r="2.6" /></svg
-        ><span>What I can play</span>
+        ><span>Choose chords</span>
       </button>
       <button type="button" id="theme">
         <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -68,7 +68,7 @@
       <section id="empty" hidden>
         <h1>Nothing matches yet</h1>
         <p id="emptytext"></p>
-        <button type="button" id="emptybtn" class="main">Change what I can play</button>
+        <button type="button" id="emptybtn" class="main">Choose chords</button>
         <button type="button" id="emptyRhythm">Choose a rhythm</button>
       </section>
     </main>
@@ -108,15 +108,21 @@
     </dialog>
 
     <dialog id="settingsDlg">
-      <h1>What I can play</h1>
+      <h1>Choose chords</h1>
       <div id="chordgroups"></div>
-      <div id="focus"></div>
+      <div class="grouphead" id="slashhead">Slash chords, like C/G</div>
+      <div class="seg" id="slash" role="group" aria-labelledby="slashhead"></div>
       <div class="grouphead" id="invhead">Inversions</div>
       <div class="seg" id="inv" role="group" aria-labelledby="invhead"></div>
-      <p class="acts">
+      <p class="acts" id="done">
         <span id="matches"></span
-        ><button type="button" class="main" data-close autofocus>Practice</button>
+        ><button type="button" class="main" id="practice" data-close autofocus>Practice</button>
       </p>
+      <div class="acts" id="move" role="group" aria-labelledby="movehead" hidden>
+        <span id="movehead"></span>
+        <div class="seg" id="moveto"></div>
+      </div>
+      <div id="peek" role="tooltip" hidden></div>
     </dialog>
 
     <dialog id="favsDlg">

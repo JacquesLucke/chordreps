@@ -1,13 +1,12 @@
 // This file holds the progressions, and the settings that decide which of them fit.
 import raw from './progressions.json';
 import {
-  chordKey,
   inKey,
   parseChord,
   pitchClass,
   type Bar,
   type Chord,
-  type Extra,
+  type ChordType,
   type InversionMode,
 } from './theory';
 import type { Meter, Rhythm } from './rhythms';
@@ -23,7 +22,9 @@ export interface Progression {
   // split evenly over them.
   readonly meters: readonly Meter[];
   readonly bars: readonly Bar[];
-  readonly extras: readonly Extra[];
+  // It has a chord with another note in the left hand.
+  readonly slash: boolean;
+  // These are the keys of its chords.
   readonly needs: readonly string[];
 }
 
@@ -86,8 +87,8 @@ export function loadProgressions(rows: readonly unknown[]): Progression[] {
       bars,
       pattern: patternOf(bars),
       meters: bars.every((b) => b.length === 1) ? [3, 4] : [4],
-      extras: [...new Set(chords.flatMap((c) => c.extras))],
-      needs: [...new Set(chords.flatMap((c) => c.needs ?? []))],
+      slash: chords.some((c) => c.bass !== null),
+      needs: [...new Set(chords.map((c) => c.key))],
     });
   }
   return out;
@@ -134,44 +135,73 @@ export function originOf(
 }
 
 export interface Settings {
-  // These kinds of chords are switched on besides plain ones.
-  readonly extras: readonly Extra[];
+  // These are the keys of the chords you know, and of those you are training. No chord is in both.
+  readonly known: readonly string[];
+  // If there are any, every progression has at least one of them.
+  readonly training: readonly string[];
+  // This says whether chords have another note in the left hand. 0 is never, 1 is sometimes and 2 is
+  // at least once in every progression.
+  readonly slash: 0 | 1 | 2;
   readonly inversions: InversionMode;
-  // These are the chordKeys of the basic chords you know.
-  readonly chords: readonly string[];
-  // Every progression has at least one of these chordKeys, which are among the chords you know. If
-  // there are none, any progression will do.
-  readonly focus: readonly string[];
 }
 
 interface ChordGroup {
   readonly title: string;
-  readonly names: readonly string[];
+  readonly chords: readonly Chord[];
 }
 // These are the basic chords, easiest first. The fewer black keys, the easier the shape.
-export const CHORD_GROUPS: readonly [ChordGroup, ...ChordGroup[]] = [
-  { title: 'White keys only', names: ['C', 'Dm', 'Em', 'F', 'G', 'Am', 'Bdim'] },
-  { title: 'One black key', names: ['D', 'E', 'A', 'Bb', 'Cm', 'Fm', 'Gm', 'Bm'] },
-  {
-    title: 'Two or three black keys',
-    names: ['Db', 'Eb', 'Ab', 'B', 'F#', 'C#m', 'Ebm', 'F#m', 'G#m', 'Bbm'],
-  },
+const BASIC: readonly (readonly [string, readonly string[]])[] = [
+  ['White keys', ['C', 'F', 'G', 'Am', 'Dm', 'Em', 'Bdim']],
+  ['1 black key', ['D', 'E', 'A', 'Bb', 'Gm', 'Cm', 'Fm', 'Bm']],
+  ['2–3 black keys', ['Eb', 'Ab', 'Db', 'B', 'F#', 'F#m', 'C#m', 'G#m', 'Bbm', 'Ebm']],
 ];
-export const ALL_CHORD_KEYS: readonly string[] = CHORD_GROUPS.flatMap((g) => g.names).map(chordKey);
+// These build on the basic chords, in the order they are usually learned.
+const FURTHER: readonly (readonly [string, readonly ChordType[]])[] = [
+  ['7ths', ['7']],
+  ['Minor 7ths', ['m7']],
+  ['Major 7ths', ['maj7', 'mmaj7']],
+  ['6ths', ['6', 'm6']],
+  ['9ths', ['add9', 'madd9', '9', 'm9', 'maj9', '69', '11']],
+  ['Diminished', ['dim', 'dim7', 'm7-5']],
+  ['Suspended', ['sus4', 'sus2', '7sus4']],
+  ['Augmented', ['aug', '7aug5']],
+];
+// Further chords come in the order in which their roots appear above.
+const ROOTS = [...new Set(BASIC.flatMap(([, names]) => names).map((name) => pitchClass(name)))];
+const chordsOf = (names: readonly string[]): Chord[] => names.flatMap((n) => parseChord(n) ?? []);
+const used = new Set(PROGRESSIONS.flatMap((p) => p.needs)),
+  basicKeys = new Set(chordsOf(BASIC.flatMap(([, names]) => names)).map((c) => c.key));
+// These are all chords that occur in the progressions, from easy to hard.
+export const CHORD_GROUPS: readonly ChordGroup[] = [
+  ...BASIC.map(([title, names]) => ({ title, chords: chordsOf(names) })),
+  ...FURTHER.map(([title, types]) => ({
+    title,
+    chords: chordsOf(
+      types.flatMap((type) =>
+        chordsOf([`C${type}`]).flatMap((c) => ROOTS.map((root) => inKey(c, root))),
+      ),
+    ).filter((c) => used.has(c.key) && !basicKeys.has(c.key)),
+  })),
+];
+export const ALL_CHORD_KEYS: readonly string[] = CHORD_GROUPS.flatMap((g) => g.chords).map(
+  (c) => c.key,
+);
+const listed = new Set(ALL_CHORD_KEYS);
 
-// The white-key chords are switched on at the first visit.
+// These most basic chords are known at the first visit.
 export const STARTER: Settings = {
-  extras: [],
+  known: chordsOf(['C', 'Dm', 'Em', 'F', 'G', 'Am']).map((c) => c.key),
+  training: [],
+  slash: 0,
   inversions: 0,
-  chords: CHORD_GROUPS[0].names.map(chordKey),
-  focus: [],
 };
 
 export function fits(p: Progression, s: Settings): boolean {
   return (
-    p.extras.every((e) => s.extras.includes(e)) &&
-    p.needs.every((n) => s.chords.includes(n)) &&
-    (!s.focus.length || p.needs.some((n) => s.focus.includes(n)))
+    (p.slash ? s.slash !== 0 : s.slash !== 2) &&
+    // Old favorites may have chords that are not listed. You cannot say whether you know those.
+    p.needs.every((n) => s.known.includes(n) || s.training.includes(n) || !listed.has(n)) &&
+    (!s.training.length || p.needs.some((n) => s.training.includes(n)))
   );
 }
 export const suits = (p: Progression, rhythm: Rhythm): boolean => p.meters.includes(rhythm.meter);

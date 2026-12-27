@@ -2,9 +2,6 @@
 // no DOM.
 
 export type Inversion = 'root' | 'middle' | 'backwards';
-// These are the kinds of chords beyond plain major and minor ones. Each is switched on by itself.
-export const EXTRAS = ['7ths', '6ths', '9ths', 'sus', 'dim', 'aug', 'slash'] as const;
-export type Extra = (typeof EXTRAS)[number];
 // This says which chords get inverted. 0 is none, 1 is simple chords and 2 is all chords.
 export type InversionMode = 0 | 1 | 2;
 
@@ -19,9 +16,8 @@ export interface Chord {
   readonly bass: string | null;
   // This is the inversion written with the chord, if any.
   readonly hint: Inversion | null;
-  readonly extras: readonly Extra[];
-  // This is the basic chord you must know to play this one, as a chordKey.
-  readonly needs: string | null;
+  // This is the same for every spelling of the chord and for any bass note, such as "9m7" for Am7/G.
+  readonly key: string;
 }
 export type Bar = readonly Chord[];
 
@@ -81,14 +77,13 @@ const isShape = (t: string): t is ShapeType => Object.hasOwn(SHAPES, t);
 const isFixed = (t: string): t is FixedType => Object.hasOwn(FIXED, t);
 const isBluff = (t: string): t is BluffType => (BLUFFED as readonly string[]).includes(t);
 const isChordType = (t: string): t is ChordType => isShape(t) || isFixed(t) || isBluff(t);
-const FAMILIES: readonly (readonly [Extra, readonly ChordType[]])[] = [
-  ['7ths', ['7', 'm7', 'maj7', 'mmaj7']],
-  ['6ths', ['6', 'm6']],
-  ['9ths', ['9', '11', 'm9', 'maj9', 'add2', 'add9', 'madd9', '69']],
-  ['sus', ['sus', 'sus2', 'sus4', '7sus', '7sus4']],
-  ['dim', ['dim', 'dim7', 'm7-5']],
-  ['aug', ['aug', 'aug5', '7aug5']],
-];
+// These are other ways to write the same chord.
+const SAME: Readonly<Partial<Record<ChordType, ChordType>>> = {
+  aug5: 'aug',
+  add2: 'add9',
+  sus: 'sus4',
+  '7sus': '7sus4',
+};
 
 const LETTERS: Readonly<Record<string, number>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 
@@ -100,11 +95,6 @@ export function pitchClass(name: string): number {
   return (base + (accidental === '#' ? 1 : accidental === 'b' ? 11 : 0)) % 12;
 }
 
-// Returns the same key for different spellings, such as C#m and Dbm.
-export function chordKey(name: string): string {
-  return name === 'Bdim' ? name : `${pitchClass(name)}${name.endsWith('m') ? 'm' : ''}`;
-}
-
 // Chords are remembered here, because the same few hundred come up thousands of times.
 const parsed = new Map<string, Chord | null>();
 // Reads "G7", "C/G:m" (middle) or "F:b" (backwards). Returns null if it is not a chord the app
@@ -114,6 +104,12 @@ export function parseChord(token: string): Chord | null {
   if (chord === undefined) parsed.set(token, (chord = readChord(token)));
   return chord;
 }
+// Returns the key of a chord the app knows, such as "1m" for both C#m and Dbm.
+export function chordKey(name: string): string {
+  const c = parseChord(name);
+  if (!c) throw new Error(`Not a chord: ${name}`);
+  return c.key;
+}
 function readChord(token: string): Chord | null {
   const m = /^(([A-G][b#]?)([^/:]*))(?:\/([A-G][b#]?))?(?::([mb]))?$/.exec(token);
   const body = m?.[1],
@@ -122,11 +118,6 @@ function readChord(token: string): Chord | null {
   if (!m || body === undefined || root === undefined || type === undefined || !isChordType(type))
     return null;
   const bass = m[4] ?? null;
-  const basic = type === '' || type === 'm' || body === 'Bdim';
-  const family =
-    body === 'Bdim' ? undefined : FAMILIES.find(([, types]) => types.includes(type))?.[0];
-  const seventh = family === '7ths' || family === '6ths';
-  const isMinor = type.startsWith('m') && !type.startsWith('maj');
   return {
     name: bass ? `${body}/${bass}` : body,
     body,
@@ -134,9 +125,7 @@ function readChord(token: string): Chord | null {
     type,
     bass,
     hint: m[5] === 'm' ? 'middle' : m[5] === 'b' ? 'backwards' : null,
-    extras: [...(family ? [family] : []), ...(bass ? ['slash' as const] : [])],
-    needs:
-      body === 'Bdim' ? 'Bdim' : basic || seventh ? chordKey(root + (isMinor ? 'm' : '')) : null,
+    key: `${pitchClass(root)}${SAME[type] ?? type}`,
   };
 }
 
@@ -173,7 +162,7 @@ export function inKey(c: Chord, key: number): string {
 }
 
 // Tells whether this is a plain major or minor chord, or Bdim, over any bass note.
-const isBasic = (c: Chord): boolean => c.extras.every((e) => e === 'slash');
+const isBasic = (c: Chord): boolean => c.type === '' || c.type === 'm' || c.body === 'Bdim';
 export const canInvert = (c: Chord): boolean => !isFixed(c.type);
 
 // This is the highest note on the drawn keyboard.

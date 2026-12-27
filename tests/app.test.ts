@@ -19,15 +19,7 @@ import { RHYTHMS, rhythmById } from '../src/rhythms';
 import { pianoNote } from '../src/piano';
 import { notesAt } from '../src/sound';
 import { decode } from '../src/storage';
-import {
-  EXTRAS,
-  arrange,
-  chordKey,
-  parseChord,
-  prettyChord,
-  voice,
-  type Chord,
-} from '../src/theory';
+import { arrange, chordKey, parseChord, prettyChord, voice, type Chord } from '../src/theory';
 
 const chord = (s: string): Chord => {
   const c = parseChord(s);
@@ -41,10 +33,10 @@ const bars = (s: string) => {
 };
 
 const EVERYTHING: Settings = {
-  extras: EXTRAS,
+  known: ALL_CHORD_KEYS,
+  training: [],
+  slash: 1,
   inversions: 2,
-  chords: ALL_CHORD_KEYS,
-  focus: [],
 };
 const FOUR = rhythmById('hbb'),
   THREE = rhythmById('three');
@@ -79,10 +71,12 @@ describe('chords', () => {
       body: 'Am7',
       bass: 'G',
       hint: 'middle',
-      extras: ['7ths', 'slash'],
+      key: '9m7',
     });
     expect(arrange([[chord('C/B')]], 0)[0]?.[0]?.low).toBe(47);
     expect(chordKey('C#m')).toBe(chordKey('Dbm'));
+    expect(chordKey('Cadd2')).toBe(chordKey('Cadd9'));
+    expect(chordKey('C7')).not.toBe(chordKey('C'));
     expect(prettyChord(chord('F#m7-5'))).toBe('F♯m7♭5');
     for (const bad of ['', 'H', 'Cfoo', 'C/', 'C/H', 'C:x']) expect(parseChord(bad)).toBeNull();
   });
@@ -104,12 +98,15 @@ describe('chords', () => {
   });
 });
 
-describe('chord rows', () => {
-  it('hold all 25 basic chords once, sorted by black keys', () => {
-    expect(new Set(ALL_CHORD_KEYS).size).toBe(25);
-    const black = (name: string) =>
-      voice(chord(name), 'root').filter((n) => [1, 3, 6, 8, 10].includes(n % 12)).length;
-    expect(CHORD_GROUPS.map((g) => [...new Set(g.names.map(black))].sort())).toEqual([
+describe('chord groups', () => {
+  it('hold every chord that occurs once, and the basic ones sorted by black keys', () => {
+    expect(new Set(ALL_CHORD_KEYS).size).toBe(ALL_CHORD_KEYS.length);
+    expect(new Set(ALL_CHORD_KEYS)).toEqual(new Set(PROGRESSIONS.flatMap((p) => p.needs)));
+    const black = (c: Chord) =>
+      voice(c, 'root').filter((n) => [1, 3, 6, 8, 10].includes(n % 12)).length;
+    const basic = CHORD_GROUPS.slice(0, 3).map((g) => g.chords);
+    expect(basic.flat()).toHaveLength(25);
+    expect(basic.map((chords) => [...new Set(chords.map(black))].sort())).toEqual([
       [0],
       [1],
       [2, 3],
@@ -163,37 +160,43 @@ describe('progressions', () => {
     expect(PROGRESSIONS.filter((p) => fits(p, STARTER)).length).toBeGreaterThan(50);
     expect(PROGRESSIONS.filter((p) => fits(p, EVERYTHING))).toHaveLength(PROGRESSIONS.length);
   });
-  it('leaves out every progression with a chord that is switched off', () => {
+  it('leaves out every progression with a chord you do not know', () => {
     for (const off of ALL_CHORD_KEYS) {
-      const s = { ...EVERYTHING, chords: ALL_CHORD_KEYS.filter((k) => k !== off) };
+      const s = { ...EVERYTHING, known: ALL_CHORD_KEYS.filter((k) => k !== off) };
       expect(PROGRESSIONS.filter((p) => fits(p, s) && p.needs.includes(off))).toEqual([]);
     }
   });
-  it('only has progressions with one of the chords to focus on, if there are any', () => {
+  it('only has progressions with one of the chords in training, if there are any', () => {
     const focus = ['F#', 'Bbm'].map(chordKey),
       has = (p: (typeof PROGRESSIONS)[number]) => p.needs.some((n) => focus.includes(n)),
-      fitting = PROGRESSIONS.filter((p) => fits(p, { ...EVERYTHING, focus }));
+      fitting = PROGRESSIONS.filter((p) => fits(p, { ...EVERYTHING, training: focus }));
     expect(fitting).toEqual(PROGRESSIONS.filter(has));
     // One of them is enough.
     for (const k of focus) expect(fitting.some((p) => !p.needs.includes(k))).toBe(true);
+    // G7 is not the same as G.
     const [g7] = loadProgressions(['C | G7']);
-    expect(g7 && fits(g7, { ...EVERYTHING, focus: [chordKey('G')] })).toBe(true);
-    expect(g7 && fits(g7, { ...EVERYTHING, focus: [chordKey('F')] })).toBe(false);
+    const training = (name: string) =>
+      g7 && fits(g7, { ...EVERYTHING, training: [chordKey(name)] });
+    expect([training('G7'), training('G')]).toEqual([true, false]);
   });
-  it('leaves out every kind of chord that is switched off, and has some of each', () => {
-    for (const off of EXTRAS) {
-      const without = PROGRESSIONS.filter((p) =>
-        fits(p, { ...EVERYTHING, extras: EXTRAS.filter((e) => e !== off) }),
-      );
-      expect(without.some((p) => p.extras.includes(off))).toBe(false);
-      expect(without.length).toBeLessThan(PROGRESSIONS.length);
-    }
-    const plain = PROGRESSIONS.filter((p) => fits(p, { ...EVERYTHING, extras: [] })).flatMap((p) =>
-      p.bars.flat(),
-    );
-    expect(
-      plain.every((c) => c.bass === null && (['', 'm'].includes(c.type) || c.body === 'Bdim')),
-    ).toBe(true);
+  it('leaves out slash chords unless they are switched on', () => {
+    const without = PROGRESSIONS.filter((p) => fits(p, { ...EVERYTHING, slash: 0 }));
+    expect(without.flatMap((p) => p.bars.flat()).every((c) => c.bass === null)).toBe(true);
+    expect(without.length).toBeLessThan(PROGRESSIONS.length);
+    // Training them leaves the others.
+    const only = PROGRESSIONS.filter((p) => fits(p, { ...EVERYTHING, slash: 2 }));
+    expect(only.every((p) => p.bars.flat().some((c) => c.bass !== null))).toBe(true);
+    expect(only.length + without.length).toBe(PROGRESSIONS.length);
+    // With chords in training, every progression has both.
+    const training = [chordKey('Am')],
+      both = PROGRESSIONS.filter((p) => fits(p, { ...EVERYTHING, slash: 2, training }));
+    expect(both.length).toBeGreaterThan(0);
+    expect(both).toEqual(only.filter((p) => p.needs.includes('9m')));
+  });
+  it('does not hold back favorites with chords that are not listed', () => {
+    const [old] = loadProgressions(['C | Ddim7']);
+    expect(ALL_CHORD_KEYS).not.toContain(chordKey('Ddim7'));
+    expect(old && fits(old, STARTER)).toBe(true);
   });
   it('still opens favorites from an earlier set', () => {
     const old = 'C Cadd2/E|Bbdim|Ebm7/Db';
@@ -222,8 +225,8 @@ describe('practice', () => {
   it('only gives progressions that are switched on and suit the rhythm', () => {
     for (const s of [
       STARTER,
-      { ...STARTER, chords: ALL_CHORD_KEYS },
-      { ...EVERYTHING, extras: ['6ths'] },
+      { ...STARTER, known: ALL_CHORD_KEYS },
+      { ...STARTER, training: ['11dim'] },
       EVERYTHING,
     ] satisfies Settings[]) {
       let history: Turn[] = [];
@@ -252,6 +255,22 @@ describe('practice', () => {
       history = [...history, t].slice(-60);
     }
     expect(seen.size).toBeGreaterThanOrEqual(12);
+  });
+  it('gives each chord in training a fair share, and can use it before it is known', () => {
+    // Far fewer progressions have Bdim than G.
+    const rare = chordKey('Bdim'),
+      training = [rare, chordKey('G')],
+      s = { ...STARTER, known: STARTER.known.filter((k) => !training.includes(k)), training };
+    let history: Turn[] = [];
+    for (let i = 0; i < 300; i++) {
+      const t = pickNext(PROGRESSIONS, s, FOUR, history.slice(-60));
+      if (!t) throw new Error('nothing to play');
+      expect(t.key).not.toBe(history.at(-1)?.key);
+      history = [...history, t];
+    }
+    const withRare = history.filter((t) => progressionByKey(t.key)?.needs.includes(rare)).length;
+    expect(withRare).toBeGreaterThan(100);
+    expect(withRare).toBeLessThan(230);
   });
   it('mostly gives 8 bars, from the first chords on', () => {
     for (const s of [STARTER, EVERYTHING]) {
@@ -282,7 +301,7 @@ describe('practice', () => {
     ).toEqual([95, null]);
   });
   it('copes with nothing, or a single favorite', () => {
-    expect(pickNext(PROGRESSIONS, { ...STARTER, chords: [] }, FOUR, [])).toBeNull();
+    expect(pickNext(PROGRESSIONS, { ...STARTER, known: [] }, FOUR, [])).toBeNull();
     const one = PROGRESSIONS.filter((p) => fits(p, STARTER)).slice(0, 1),
       first = pickNext(one, STARTER, FOUR, []);
     expect(first && pickNext(one, STARTER, FOUR, [first])).not.toBeNull();
@@ -343,18 +362,42 @@ describe('saved data', () => {
     expect(decode.bpm(9999)).toBe(80);
     expect(decode.rhythm('three')).toBe('three');
     for (const bad of [null, 'gone', 3]) expect(decode.rhythm(bad)).toBe('lnrc');
-    // Chord types used to be three levels.
-    const old = (depth: number, slash: boolean) =>
-      decode.settings({ depth, slash, chords: [] })?.extras;
-    expect([old(0, false), old(1, true), old(2, true)]).toEqual([
-      [],
-      ['7ths', '6ths', 'slash'],
-      EXTRAS,
-    ]);
+    // A chord is in one place only, and unknown ones are dropped.
+    expect(decode.settings({ known: ['0', '7', 'x'], training: ['7', 'y'] })).toMatchObject({
+      known: ['0'],
+      training: ['7'],
+      slash: 0,
+    });
+  });
+  it('reads slash chords as one of three choices', () => {
+    const slash = (x: unknown) => decode.settings({ known: [], slash: x })?.slash;
+    expect([0, 1, 2, true, false, 'x', undefined].map(slash)).toEqual([0, 1, 2, 1, 0, 0, 0]);
+  });
+  it('moves old settings over', () => {
+    const keys = (...names: string[]) => names.map(chordKey).sort(),
+      old = (x: object) => {
+        const s = decode.settings(x);
+        return s && { ...s, known: [...s.known].sort() };
+      };
+    // There used to be basic chords, and switches for all other kinds.
+    const chords = ['0', '7', '9m', 'Bdim'];
+    expect(old({ chords, extras: [], focus: ['Bdim'], inversions: 1 })).toEqual({
+      known: keys('C', 'G', 'Am'),
+      training: ['11dim'],
+      slash: 0,
+      inversions: 1,
+    });
+    const sevenths = old({ chords, extras: ['7ths', 'slash'], inversions: 0 });
+    expect(sevenths?.slash).toBe(1);
+    expect(sevenths?.known).toEqual(expect.arrayContaining(keys('C7', 'Cmaj7', 'G7', 'Am7')));
+    for (const no of ['Am', 'F'].map((n) => chordKey(`${n}7`)).filter((k) => k !== '9m7'))
+      expect(sevenths?.known).not.toContain(no);
+    // Before that, the kinds had three levels.
+    expect(old({ chords, depth: 1, slash: true })?.known).toContain(chordKey('G7'));
+    expect(old({ chords, depth: 0, slash: false })?.known).toEqual(keys('C', 'G', 'Am', 'Bdim'));
+  });
+  it('comes back as it was saved', () => {
     expect(decode.settings(JSON.parse(JSON.stringify(EVERYTHING)))).toEqual(EVERYTHING);
-    // Only chords that are switched on can be asked for. Older settings ask for none.
-    expect(decode.settings({ chords: ['0', '7'], focus: ['7', '5', 'x'] })?.focus).toEqual(['7']);
-    expect(decode.settings({ chords: ['0'] })?.focus).toEqual([]);
     // Earlier versions also stored a step and the rhythms to pick from.
     expect(decode.settings({ ...EVERYTHING, step: 9, rhythms: ['hbb'] })).toEqual(EVERYTHING);
   });
