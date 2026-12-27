@@ -480,15 +480,7 @@ dialog::backdrop {
   display: flex;
   min-height: 36px;
   align-items: center;
-  justify-content: space-between;
   color: var(--soft);
-}
-.grouphead button {
-  min-height: 36px;
-  padding-block: 4px;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  padding-right: 0;
 }
 
 .grid {
@@ -774,7 +766,51 @@ header .solid {
     border-top: 1.5px solid var(--ink);
   }
   #settingsDlg {
-    padding-top: 4px;
+    padding: 6px 12px 14px;
+  }
+  #settingsDlg .acts {
+    margin: 10px -12px -14px;
+    padding: 4px 12px;
+  }
+  #settingsDlg h1 {
+    margin-bottom: 0;
+  }
+  #settingsDlg .chips button,
+  #settingsDlg .seg button {
+    min-height: 40px;
+    padding-block: 4px;
+    font-size: 15px;
+  }
+  #settingsDlg .seg button {
+    padding-inline: 2px;
+    font-size: 14px;
+  }
+  #chordgroups section {
+    margin-bottom: 0;
+  }
+  .grouphead {
+    min-height: 28px;
+    font-size: 14px;
+  }
+}
+/* Eight chords go in a row, or seven on the narrowest phones, so that the white keys take only one. */
+@media (max-width: 700px) {
+  .chips {
+    --columns: 8;
+  }
+  .chips button {
+    flex-basis: min(66px, 100% / var(--columns));
+    min-width: 0;
+    padding-inline: 0;
+  }
+  #chordgroups section:last-child .chips button {
+    flex-basis: auto;
+    padding-inline: 11px;
+  }
+}
+@media (max-width: 359px) {
+  .chips {
+    --columns: 7;
   }
 }
 

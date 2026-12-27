@@ -550,41 +550,16 @@ const EXTRA_LABELS: Readonly<Record<Extra, string>> = {
   aug: 'aug',
   slash: 'Slash, like C/G',
 };
-// Builds a titled row of switches, with a button that changes them all.
-function titledRow<T>(
-  title: string,
-  action: HTMLButtonElement | null,
-  options: readonly Option<T>[],
-  selected: readonly T[],
-  choose: (value: T[]) => void,
-): HTMLElement {
-  const row = h('div', { class: 'chips' });
-  chips(row, options, selected, choose);
-  return h(
-    'section',
-    { 'aria-label': title },
-    h('div', { class: 'grouphead' }, h('span', {}, title), action),
-    row,
-  );
-}
-// Builds a titled row of switches, with a button to turn them all on or off.
+// Builds a titled row of switches.
 function switchRow<T>(
   title: string,
   options: readonly Option<T>[],
   selected: readonly T[],
   choose: (value: T[]) => void,
 ): HTMLElement {
-  const values = options.map((o) => o.value),
-    allOn = values.every((v) => selected.includes(v)),
-    others = selected.filter((v) => !values.includes(v));
-  const action = button(
-    allOn ? 'All off' : 'All on',
-    { 'aria-label': `${title}: ${allOn ? 'all off' : 'all on'}` },
-    () => {
-      choose(allOn ? others : [...others, ...values]);
-    },
-  );
-  return titledRow(title, action, options, selected, choose);
+  const row = h('div', { class: 'chips' });
+  chips(row, options, selected, choose);
+  return h('section', { 'aria-label': title }, h('div', { class: 'grouphead' }, title), row);
 }
 const chordOption = (name: string): Option<string> => ({
   label: prettyNote(name).replace('dim', '°'),
@@ -595,17 +570,12 @@ function drawFocus(): void {
   const known = CHORD_GROUPS.flatMap((g) => g.names.map(chordOption)).filter((o) =>
     settings.chords.includes(o.value),
   );
-  const title = 'Always include one of these',
-    choose = (focus: string[]): void => {
-      change({ focus });
-    };
-  const clear = settings.focus.length
-    ? button('Clear', { 'aria-label': `${title}: clear` }, () => {
-        choose([]);
-      })
-    : null;
   el.focus.hidden = !known.length;
-  el.focus.replaceChildren(titledRow(title, clear, known, settings.focus, choose));
+  el.focus.replaceChildren(
+    switchRow('Always include one of these', known, settings.focus, (focus) => {
+      change({ focus });
+    }),
+  );
 }
 function drawSettings(): void {
   segment<Settings['inversions']>(
