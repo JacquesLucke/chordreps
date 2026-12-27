@@ -1,8 +1,8 @@
 # Chordreps
 
-A simple web app simplifying practicing chord progressions on the piano.
+A static web site for practicing chord progressions on the piano.
 
-It builds to a static site, all state is stored in the client browser.
+**Disclaimer:** This project was vibe coded.
 
 ```sh
 npm install
