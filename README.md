@@ -15,6 +15,7 @@ npm run format   # Format the code with Prettier.
 
 After the first visit, a service worker (`src/sw.js`) keeps the whole app on the device, so it opens without a connection.
 A new version is downloaded in the background and shows up the next time the page is loaded.
+If the page is open, an Update button appears that loads it. The app looks for a new version when it opens and whenever you come back to it.
 This needs HTTPS or localhost, and is off in `npm run dev`. Use `npm run build` and `npm run preview` to try it.
 
 ## Progressions

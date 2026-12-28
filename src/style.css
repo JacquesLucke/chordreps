@@ -834,9 +834,14 @@ header .solid {
   fill: currentColor;
   stroke: none;
 }
-/* New users should find this one first. */
-#openSettings {
+/* New users should find the first one first, and the other is only there when it is needed. */
+#openSettings,
+#update {
   color: var(--ink);
+}
+#update {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 /* This one has words next to it, except on a phone on its side. */
 #openSettings svg {
@@ -1030,9 +1035,7 @@ header .solid {
   }
   header {
     grid-area: tools;
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
+    flex-wrap: wrap;
     padding: env(safe-area-inset-top) 0 0;
     border-left: 1.5px solid var(--ink);
   }
@@ -1042,10 +1045,16 @@ header .solid {
     display: flex;
     align-items: center;
     justify-content: center;
+    flex: 1 1 30%;
     min-height: 44px;
     min-width: 0;
     margin: 0;
     padding: 0;
+  }
+  /* This one gets its own row below the icons. */
+  header #update {
+    order: 1;
+    flex-basis: 100%;
   }
   #openSettings svg {
     display: block;

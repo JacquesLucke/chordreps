@@ -40,6 +40,7 @@ const el = {
   emptyRhythm: byId('emptyRhythm', HTMLButtonElement),
   emptyBtn: byId('emptybtn', HTMLButtonElement),
   openSettings: byId('openSettings', HTMLButtonElement),
+  update: byId('update', HTMLButtonElement),
   theme: byId('theme', HTMLButtonElement),
   fullscreen: byId('fullscreen', HTMLButtonElement),
   rhythm: byId('rhythm', HTMLButtonElement),
@@ -953,6 +954,9 @@ function start(): void {
   el.emptyRhythm.addEventListener('click', openChoices);
   el.openSettings.addEventListener('click', openSettings);
   el.emptyBtn.addEventListener('click', openSettings);
+  el.update.addEventListener('click', () => {
+    window.location.reload();
+  });
   el.theme.addEventListener('click', toggleTheme);
   deviceDark.addEventListener('change', drawTheme);
   drawTheme();
@@ -1009,4 +1013,6 @@ const unexpected = (): void => {
 window.addEventListener('error', unexpected);
 window.addEventListener('unhandledrejection', unexpected);
 start();
-void keepOffline();
+void keepOffline(() => {
+  el.update.hidden = false;
+});
