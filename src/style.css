@@ -686,6 +686,22 @@ dialog::backdrop {
   color: var(--ink);
   font-weight: 600;
 }
+/* This bar fills up until the next progression starts by itself. It does not move the word. */
+#next {
+  position: relative;
+}
+#untilNext {
+  position: absolute;
+  inset: auto 24px 9px;
+  height: 4px;
+  background: color-mix(in srgb, var(--paper) 30%, transparent);
+}
+#untilNext i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--paper);
+}
 #notice {
   position: fixed;
   left: 50%;

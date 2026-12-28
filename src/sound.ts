@@ -279,12 +279,13 @@ export class Player {
     for (const n of notes) this.note(engine, n, when, 1.4, 0.16);
   }
 
-  // Repeats the bars. The onStep callback follows what is heard.
+  // Repeats the bars. The onStep callback follows what is heard, and round counts how often all bars
+  // were played before.
   async loop(
     bars: Bars,
     rhythm: Rhythm,
     bpm: () => number,
-    onStep: (bar: number, chord: number, step: number) => void,
+    onStep: (bar: number, chord: number, step: number, round: number) => void,
     { countIn = false, times = () => 0, onEnd }: LoopOptions = {},
   ): Promise<void> {
     this.stop();
@@ -342,11 +343,12 @@ export class Player {
         }
         const length = (rhythm.meter * 60) / bpm() / steps;
         const b = bar,
-          s = step;
+          s = step,
+          round = played;
         const tell = (chord: number): void => {
           setTimeout(
             () => {
-              if (run === this.run) onStep(b, chord, s);
+              if (run === this.run) onStep(b, chord, s, round);
             },
             // Some browsers do not know their delay.
             (at - now + (engine.ctx.outputLatency || 0)) * 1000,

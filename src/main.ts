@@ -53,6 +53,7 @@ const el = {
   bpm: byId('bpm', HTMLOutputElement),
   play: byId('play', HTMLButtonElement),
   next: byId('next', HTMLButtonElement),
+  untilNext: byId('untilNext', HTMLElement),
   notice: byId('notice', HTMLElement),
   rhythmDlg: byId('rhythmDlg', HTMLDialogElement),
   rhythmBody: byId('rhythmBody', HTMLElement),
@@ -366,6 +367,7 @@ function keyboard(
 function halt(): void {
   player.stop();
   playing = hearing = false;
+  showUntilNext();
   el.play.textContent = 'Play';
   el.hear.textContent = 'Hear it on C';
   el.countIn.replaceChildren();
@@ -383,6 +385,7 @@ function togglePlay(): void {
   }
   halt();
   playing = true;
+  showUntilNext();
   el.play.textContent = 'Stop';
   // One block per click fills up during the count-in, and they are gone when the first chord starts.
   const steps = rhythm.count.length,
@@ -394,6 +397,10 @@ function togglePlay(): void {
   // mistake.
   const mark = h('i'),
     progress = h('div', { class: 'progress', 'aria-hidden': true }, mark);
+  // The bar in the Next button fills up over all rounds. When it is full, the next progression starts.
+  const filled = h('i'),
+    count = current.bars.length;
+  el.untilNext.replaceChildren(filled);
   el.bars.firstElementChild?.scrollIntoView({ block: 'nearest' });
   let lit: Element | undefined;
   player
@@ -401,7 +408,7 @@ function togglePlay(): void {
       current.bars,
       rhythm,
       () => bpm,
-      (bar, chord, step) => {
+      (bar, chord, step, round) => {
         if (bar < 0) {
           blocks.forEach((block, i) => block.classList.toggle('on', (clicks[i] ?? 0) <= step));
           return;
@@ -412,9 +419,17 @@ function togglePlay(): void {
         // The mark goes last, so that the chords keep their places.
         if (progress.parentElement !== played) played?.append(progress);
         // Each step moves it on by one step, so it stays with the music when the tempo changes.
+        const timing = { duration: (meter * 60_000) / bpm / steps, fill: 'forwards' } as const;
         mark.animate(
           { left: [`${(step / steps) * 100}%`, `${((step + 1) / steps) * 100}%`] },
-          { duration: (meter * 60_000) / bpm / steps, fill: 'forwards' },
+          timing,
+        );
+        // This round is always played to its end, even if fewer rounds were chosen meanwhile.
+        const done = (round * count + bar) * steps + step,
+          total = Math.max(repeats, round + 1) * count * steps;
+        filled.animate(
+          { width: [`${(done / total) * 100}%`, `${((done + 1) / total) * 100}%`] },
+          timing,
         );
         if (cell === lit) return;
         lit?.classList.remove('now');
@@ -459,11 +474,16 @@ function drawRepeats(): void {
       : 'Repeats until you go on to the next progression',
   );
 }
+// The bar in the Next button is only there while the next progression will start by itself.
+function showUntilNext(): void {
+  el.untilNext.hidden = !playing || !repeats;
+}
 // Goes through the choices. This also counts for the progression that is playing.
 function changeRepeats(): void {
   repeats = REPEATS[(REPEATS.indexOf(repeats) + 1) % REPEATS.length] ?? 0;
   store('repeats', repeats);
   drawRepeats();
+  showUntilNext();
   // The text may need more room now.
   fit();
 }
