@@ -1,5 +1,6 @@
 import '@fontsource-variable/besley';
 import './style.css';
+import { keepOffline } from './offline';
 import {
   CHORD_GROUPS,
   PROGRESSIONS,
@@ -990,3 +991,4 @@ const unexpected = (): void => {
 window.addEventListener('error', unexpected);
 window.addEventListener('unhandledrejection', unexpected);
 start();
+void keepOffline();
