@@ -155,7 +155,7 @@ interface Engine {
 }
 
 interface LoopOptions {
-  // One bar of clicks comes first.
+  // One bar of clicks comes first. For onStep it is bar -1.
   readonly countIn?: boolean;
   // This is how often to play the bars, where 0 means until stop() is called. It may change
   // while they play.
@@ -332,8 +332,20 @@ export class Player {
           return;
         }
         const length = (rhythm.meter * 60) / bpm() / steps;
+        const b = bar,
+          s = step;
+        const tell = (chord: number): void => {
+          setTimeout(
+            () => {
+              if (run === this.run) onStep(b, chord, s);
+            },
+            // Some browsers do not know their delay.
+            (at - now + (engine.ctx.outputLatency || 0)) * 1000,
+          );
+        };
         if (bar < 0) {
           if (clicksAt(rhythm, step)) this.click(engine, at, step === 0);
+          tell(0);
           advance(length);
           continue;
         }
@@ -343,15 +355,7 @@ export class Player {
           Math.max(0.12, ringing(rhythm, bars, bar, step, n, written) * length - 0.05);
         for (const n of right) this.note(engine, n, at, held(n, rightLength), 0.13);
         for (const n of left) this.note(engine, n, at, held(n, leftLength), 0.24);
-        const b = bar,
-          s = step;
-        // Some browsers do not know their delay.
-        setTimeout(
-          () => {
-            if (run === this.run) onStep(b, chord, s);
-          },
-          (at - now + (engine.ctx.outputLatency || 0)) * 1000,
-        );
+        tell(chord);
         advance(length);
       }
     };

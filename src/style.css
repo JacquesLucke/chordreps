@@ -282,6 +282,24 @@ em {
   fill: var(--soft);
 }
 
+/* The count-in fills these blocks one by one. They sit in the space between the pictures and the bars,
+   and the margins cancel out the height, so that nothing moves when they come and go. */
+#countIn {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  height: 18px;
+  margin: -26px 0 8px;
+}
+#countIn i {
+  flex: 1;
+  border: 1.5px solid var(--soft);
+}
+#countIn .on {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+
 /* The bars have bar lines and a repeat sign at the end, because Play goes round and round. Every
    chord is the same size. If chords do not fit, the bars get wider instead, with fewer to a row. */
 #bars {
@@ -782,6 +800,10 @@ header .solid {
   #chords.many {
     gap: 8px 14px;
     margin: 4px 0 14px;
+  }
+  #countIn {
+    height: 10px;
+    margin: -12px 0 2px;
   }
   .chord {
     min-height: 0;

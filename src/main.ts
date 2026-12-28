@@ -15,7 +15,7 @@ import {
 import { button, byId, h, svg } from './dom';
 import { BPM, REPEATS, inRange, isPlayable, pickNext } from './practice';
 import { CREDIT, RHYTHMS, rhythmById, type Hand, type Rhythm } from './rhythms';
-import { chordId, leftNotes, Player } from './sound';
+import { chordId, clicksAt, leftNotes, Player } from './sound';
 import { loadSaved, save, type Saved, type Theme } from './storage';
 import {
   arrange,
@@ -45,6 +45,7 @@ const el = {
   repeatsText: byId('repeatsText', HTMLElement),
   code: byId('code', HTMLButtonElement),
   chords: byId('chords', HTMLElement),
+  countIn: byId('countIn', HTMLElement),
   bars: byId('bars', HTMLElement),
   back: byId('back', HTMLButtonElement),
   slower: byId('slower', HTMLButtonElement),
@@ -366,6 +367,7 @@ function halt(): void {
   playing = hearing = false;
   el.play.textContent = 'Play';
   el.hear.textContent = 'Hear it on C';
+  el.countIn.replaceChildren();
   for (const e of document.querySelectorAll('.now')) e.classList.remove('now');
 }
 function soundFailed(): void {
@@ -380,13 +382,23 @@ function togglePlay(): void {
   halt();
   playing = true;
   el.play.textContent = 'Stop';
+  // One block per click fills up during the count-in, and they are gone when the first chord starts.
+  const clicks = [...rhythm.count.keys()].filter((step) => clicksAt(rhythm, step)),
+    blocks = clicks.map(() => h('i'));
+  el.countIn.replaceChildren(...blocks);
+  el.bars.firstElementChild?.scrollIntoView({ block: 'nearest' });
   let lit: Element | undefined;
   player
     .loop(
       current.bars,
       rhythm,
       () => bpm,
-      (bar, chord) => {
+      (bar, chord, step) => {
+        if (bar < 0) {
+          blocks.forEach((block, i) => block.classList.toggle('on', (clicks[i] ?? 0) <= step));
+          return;
+        }
+        el.countIn.replaceChildren();
         const cell = el.bars.children[bar]?.children[chord];
         if (cell === lit) return;
         lit?.classList.remove('now');
