@@ -440,9 +440,13 @@ function changeTempo(by: number): void {
 
 // This section explains a rhythm and lets you choose another one.
 
+// Says whether the left hand plays something else in the second bar of a chord.
+const hasSecondBar = ({ again }: Rhythm): boolean =>
+  again !== undefined && Object.keys(again).length > 0;
+
 // The music goes on while you read, unless you listen to the example.
 function openRhythm(): void {
-  const { name, text, count, right, left, pedal } = rhythm;
+  const { name, text, count, right, left, again, pedal } = rhythm;
   const row = (title: string, cls: string, hand: Hand<string>): HTMLElement =>
     h(
       'tr',
@@ -475,6 +479,7 @@ function openRhythm(): void {
       { class: `grid n${count.length}` },
       row('Right', 'rh', right),
       row('Left', 'lh', left),
+      hasSecondBar(rhythm) && again ? row('Left, 2nd bar', 'lh second', again) : null,
       h(
         'tr',
         { class: 'cnt' },
@@ -503,11 +508,18 @@ function toggleHear(): void {
   halt();
   playing = hearing = true;
   el.hear.textContent = 'Stop';
-  const rows = [...el.rhythmBody.querySelectorAll('tr')].map((r) => [...r.querySelectorAll('td')]);
+  const two = hasSecondBar(rhythm),
+    rows = [...el.rhythmBody.querySelectorAll('tr')].map((r) => ({
+      // The left hand has a row for each bar. The other rows are for both.
+      bar: two && r.matches('.lh') ? Number(r.matches('.second')) : null,
+      cells: [...r.querySelectorAll('td')],
+    }));
   player
-    .loop(arrange([[c]], 0), rhythm, tempo, (_bar, _chord, step) => {
-      for (const cells of rows)
-        cells.forEach((cell, i) => cell.classList.toggle('now', i === step));
+    .loop(arrange(two ? [[c], [c]] : [[c]], 0), rhythm, tempo, (now, _chord, step) => {
+      for (const { bar, cells } of rows)
+        cells.forEach((cell, i) =>
+          cell.classList.toggle('now', i === step && (bar === null || bar === now)),
+        );
     })
     .catch(soundFailed);
 }

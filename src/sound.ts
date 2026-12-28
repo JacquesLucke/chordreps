@@ -52,8 +52,8 @@ export function notesAt(rhythm: Rhythm, bars: Bars, bar: number, step: number): 
   const again = rhythm.again && isRepeat(bars, bar) ? rhythm.again : undefined,
     hand = again ?? rhythm.left;
   let [left, leftLength = 0] = hand[step] ?? [];
-  // A new chord always gets its bass note.
-  if (step === start && !again) {
+  // A new chord always gets its bass note, unless the rhythm brings that in after the beat.
+  if (step === start && !again && rhythm.left[0]) {
     left = 'root';
     // Where the rhythm has no note, this one lasts until the next.
     if (!leftLength) {

@@ -1,4 +1,4 @@
-// This file holds the 14 rhythms, as grids.
+// This file holds the rhythms, as grids.
 
 export type Meter = 3 | 4;
 export type RightPart = 'chord' | 'thumb' | 'upper two';
@@ -9,7 +9,10 @@ export type Hand<P> = Readonly<Partial<Record<number, readonly [part: P, length:
 const all = <P extends string>(slots: readonly number[], part: P, length: number): Hand<P> =>
   Object.fromEntries(slots.map((s) => [s, [part, length]]));
 const C8 = ['1', '&', '2', '&', '3', '&', '4', '&'],
-  C6 = ['1', '&', '2', '&', '3', '&'];
+  C6 = ['1', '&', '2', '&', '3', '&'],
+  C68 = ['1', '2', '3', '4', '5', '6'],
+  C12 = ['1', '2', '3', '1', '2', '3', '1', '2', '3', '1', '2', '3'],
+  C16 = ['1', '', '&', '', '2', '', '&', '', '3', '', '&', '', '4', '', '&', ''];
 
 export interface Rhythm {
   readonly id: RhythmId;
@@ -25,6 +28,8 @@ export interface Rhythm {
   // The left hand plays this in every second bar of a chord that lasts longer than one bar. If it
   // plays nothing, the note before it goes on.
   readonly again?: Hand<LeftPart>;
+  // The left hand walks through the chord, which works best with one chord per bar.
+  readonly walks?: true;
   readonly pedal: string;
   readonly text: string;
 }
@@ -50,6 +55,12 @@ export const RHYTHM_IDS = [
   'bossa',
   'twist2',
   'reggae',
+  'lnsplit',
+  'bounce68',
+  'range',
+  'doublebang',
+  'triadblues',
+  'blueberry',
 ] as const;
 export type RhythmId = (typeof RHYTHM_IDS)[number];
 
@@ -110,7 +121,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
     name: '6/8 split',
     meter: 3,
     time: '6/8',
-    count: ['1', '2', '3', '4', '5', '6'],
+    count: C68,
     pedal: 'Pedal down for the whole bar',
     right: { 2: ['thumb', 1], 3: ['upper two', 1], 4: ['thumb', 1] },
     left: { 0: ['root', 1], 1: ['5th', 1], 5: ['5th', 1] },
@@ -130,7 +141,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
     name: '12/8 country shuffle',
     meter: 4,
     time: '12/8',
-    count: ['1', '2', '3', '1', '2', '3', '1', '2', '3', '1', '2', '3'],
+    count: C12,
     pedal: 'Pedal, fresh every bar',
     right: { ...all([2, 5, 8, 11], 'thumb', 1), ...all([3, 9], 'upper two', 2) },
     left: { 0: ['root', 6], 6: ['5th below', 6] },
@@ -140,6 +151,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
     name: 'Twist',
     meter: 4,
     time: '4/4',
+    walks: true,
     count: C8,
     pedal: 'No pedal',
     right: all([0, 1, 2, 3, 4, 5, 6, 7], 'chord', 1),
@@ -180,6 +192,7 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
     name: 'Twist #2',
     meter: 4,
     time: '4/4',
+    walks: true,
     count: C8,
     pedal: 'No pedal',
     right: { ...all([1, 5], 'chord', 2), 7: ['chord', 1] },
@@ -190,11 +203,74 @@ const TABLE: Readonly<Record<RhythmId, Omit<Rhythm, 'id'>>> = {
     name: 'Reggae basic bang',
     meter: 4,
     time: '4/4',
-    count: ['1', '', '&', '', '2', '', '&', '', '3', '', '&', '', '4', '', '&', ''],
+    count: C16,
     pedal: 'No pedal',
     right: all([2, 6, 10, 14], 'chord', 1),
     left: all([0, 5, 8, 13], 'root', 2),
     text: 'The right hand plays only on the half beats, short and crisp. The left hand plays on 1 and 3, and again just before the chords after 2 and 4.',
+  },
+  lnsplit: {
+    name: 'Left note / right split chord',
+    meter: 4,
+    time: '4/4',
+    count: C8,
+    pedal: 'Pedal, fresh on every chord',
+    right: { ...all([1, 3, 5, 7], 'thumb', 1), ...all([2, 6], 'upper two', 1) },
+    left: all([0, 4], 'root', 4),
+    text: 'A mix of the first rhythm and the split chord. The left hand plays on 1 and 3. After each, the right hand plays thumb, upper two, thumb in half beats.',
+  },
+  bounce68: {
+    name: '6/8 bounce',
+    meter: 3,
+    time: '6/8',
+    count: C68,
+    pedal: 'Pedal, fresh on every chord',
+    right: { ...all([0, 3], 'chord', 1), ...all([1, 4], 'thumb', 2) },
+    left: { ...all([0, 3], 'root', 2), ...all([2, 5], 'root', 1) },
+    text: 'Count to six, with the weight on 1 and 4. The right hand plays the chord there and the thumb right after. The left hand plays on 1, 3, 4 and 6. For a lighter version, leave out the left hand on 4.',
+  },
+  range: {
+    name: 'Home on the range',
+    meter: 3,
+    time: '3/4',
+    count: C6,
+    pedal: 'Pedal, fresh every bar',
+    right: { 2: ['thumb', 2], 4: ['upper two', 2] },
+    left: { 0: ['root', 6] },
+    again: { 0: ['5th below', 6] },
+    text: 'A country waltz. Left hand on 1, thumb on 2, the upper two notes on 3. If a chord lasts two bars, play the root in the first and the 5th below in the second.',
+  },
+  doublebang: {
+    name: 'Reggae double bang',
+    meter: 4,
+    time: '4/4',
+    count: C16,
+    pedal: 'No pedal',
+    right: all([2, 3, 6, 7, 10, 11, 14, 15], 'chord', 1),
+    left: all([1, 5, 9, 13], 'root', 1),
+    text: 'Nothing plays on the beat. After each one comes the left hand, then two quick chords on the half beat and just after it. Count slowly.',
+  },
+  triadblues: {
+    name: 'Triad blues',
+    meter: 4,
+    time: '4/4',
+    walks: true,
+    count: C8,
+    pedal: 'No pedal',
+    right: all([1, 3, 5, 7], 'chord', 1),
+    left: { 0: ['root', 2], 2: ['3rd', 2], 4: ['5th', 2], 6: ['3rd', 2] },
+    text: 'The left hand walks up and back down the chord, one note on each beat. The right hand plays the chord in between, on every half beat.',
+  },
+  blueberry: {
+    name: 'Blueberry Hill',
+    meter: 4,
+    time: '12/8',
+    walks: true,
+    count: C12,
+    pedal: 'No pedal',
+    right: all([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 'chord', 1),
+    left: { 0: ['root', 4], 5: ['3rd', 1], 6: ['5th', 3], 9: ['3rd', 2], 11: ['5th', 1] },
+    text: 'Four groups of three, with a chord on every count. The left hand plays the notes of the same chord: root, 3rd and 5th, then 3rd and 5th again. Practice it slowly.',
   },
 };
 

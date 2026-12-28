@@ -24,6 +24,8 @@ export const pickTempo = (bpm: number, random: Random = Math.random): number =>
 
 // This is how often to pick 8 bars or more rather than 4.
 const LONG_SHARE = 0.7;
+// This is how often a rhythm with a walking left hand only gets one chord per bar.
+const STEADY_SHARE = 0.8;
 
 // Picks a pattern that suits the rhythm and that you have not had lately, in any key. Then picks one of the keys in which you know
 // all its chords.
@@ -50,7 +52,12 @@ export function pickNext(
   const recent = new Set(
     avoid ? history.slice(-avoid).map((t) => progressionByKey(t.key)?.pattern) : [],
   );
-  const open = [...patterns].filter(([pattern]) => !recent.has(pattern)).map(([, keys]) => keys);
+  const fresh = [...patterns].filter(([pattern]) => !recent.has(pattern)).map(([, keys]) => keys),
+    steady =
+      rhythm.walks && random() < STEADY_SHARE
+        ? fresh.filter(([p]) => p?.bars.every((b) => b.length === 1))
+        : [],
+    open = steady.length ? steady : fresh;
   const wantLong = random() < LONG_SHARE,
     wanted = open.filter(([p]) => p && p.bars.length >= 8 === wantLong);
   const keys = pick(wanted.length ? wanted : open, random) ?? [];

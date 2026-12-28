@@ -300,6 +300,23 @@ describe('practice', () => {
         .map((x) => x.bpm),
     ).toEqual([95, null]);
   });
+  it('mostly gives one chord per bar to a walking left hand', () => {
+    const share = (r: typeof FOUR) => {
+      let history: Turn[] = [];
+      for (let i = 0; i < 300; i++) {
+        const t = pickNext(PROGRESSIONS, EVERYTHING, r, history.slice(-60));
+        if (t) history = [...history, t];
+      }
+      const steady = history.filter((t) =>
+        progressionByKey(t.key)?.bars.every((b) => b.length === 1),
+      );
+      return steady.length / history.length;
+    };
+    const walking = share(rhythmById('twist'));
+    expect(walking).toBeGreaterThan(0.88);
+    expect(walking).toBeLessThan(1);
+    expect(share(FOUR)).toBeLessThan(0.88);
+  });
   it('copes with nothing, or a single favorite', () => {
     expect(pickNext(PROGRESSIONS, { ...STARTER, known: [] }, FOUR, [])).toBeNull();
     const one = PROGRESSIONS.filter((p) => fits(p, STARTER)).slice(0, 1),
@@ -318,7 +335,7 @@ describe('rhythms', () => {
   it('place every note inside the bar and always sound a new chord', () => {
     const played = arrange(bars('C G/B'), 0);
     for (const r of RHYTHMS) {
-      for (const hand of [r.right, r.left])
+      for (const hand of [r.right, r.left, r.again ?? {}])
         for (const [s, [, length]] of Object.entries(hand)) {
           const end = Number(s) + length;
           expect(end).toBeLessThanOrEqual(r.count.length);
@@ -326,8 +343,12 @@ describe('rhythms', () => {
           for (const other of Object.keys(hand).map(Number))
             expect(other <= Number(s) || other >= end).toBe(true);
         }
-      expect(notesAt(r, played, 0, 0).left).toEqual([48]);
-      expect(notesAt(r, played, 0, r.count.length / 2)).toMatchObject({ left: [47], chord: 1 });
+      const first = Number(Object.keys(r.left)[0]);
+      expect(notesAt(r, played, 0, first).left[0]).toBe(48);
+      expect(notesAt(r, played, 0, r.count.length / 2 + first)).toMatchObject({
+        left: [47],
+        chord: 1,
+      });
     }
   });
 });
