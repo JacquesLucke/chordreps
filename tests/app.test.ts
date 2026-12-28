@@ -3,6 +3,7 @@ import raw from '../src/progressions.json';
 import {
   ALL_CHORD_KEYS,
   CHORD_GROUPS,
+  INVERTIBLE_KEYS,
   PROGRESSIONS,
   STARTER,
   fits,
@@ -19,7 +20,16 @@ import { RHYTHMS, rhythmById } from '../src/rhythms';
 import { pianoNote } from '../src/piano';
 import { clicksAt, leftNotes, notesAt, ringing } from '../src/sound';
 import { decode } from '../src/storage';
-import { arrange, chordKey, parseChord, prettyChord, voice, type Chord } from '../src/theory';
+import {
+  NO_INVERSIONS,
+  arrange,
+  chordKey,
+  parseChord,
+  prettyChord,
+  voice,
+  type Chord,
+  type Inversions,
+} from '../src/theory';
 
 const chord = (s: string): Chord => {
   const c = parseChord(s);
@@ -36,7 +46,8 @@ const EVERYTHING: Settings = {
   known: ALL_CHORD_KEYS,
   training: [],
   slash: 1,
-  inversions: 2,
+  middle: INVERTIBLE_KEYS,
+  backwards: INVERTIBLE_KEYS,
 };
 const FOUR = rhythmById('hbb'),
   THREE = rhythmById('three');
@@ -58,12 +69,12 @@ describe('chords', () => {
     expect(voice(chord('G'), 'root', true)).toEqual([67, 71, 74]);
     // There is no room for it higher up.
     expect(voice(chord('C'), 'root', true)).toEqual([60, 64, 67]);
-    const g = (mode: 0 | 2) =>
-      arrange(bars('G | C | D | G'), mode, true)
+    const g = (allowed: Inversions) =>
+      arrange(bars('G | C | D | G'), allowed, true)
         .flat()
         .map((c) => c.notes);
-    expect(g(0)[0]).toEqual([67, 71, 74]);
-    expect(g(2)[3]).toEqual(g(2)[0]);
+    expect(g(NO_INVERSIONS)[0]).toEqual([67, 71, 74]);
+    expect(g(EVERYTHING)[3]).toEqual(g(EVERYTHING)[0]);
   });
   it('reads slash chords and spellings', () => {
     expect(chord('Am7/G:m')).toMatchObject({
@@ -73,7 +84,7 @@ describe('chords', () => {
       hint: 'middle',
       key: '9m7',
     });
-    expect(arrange([[chord('C/B')]], 0)[0]?.[0]?.low).toBe(47);
+    expect(arrange([[chord('C/B')]], NO_INVERSIONS)[0]?.[0]?.low).toBe(47);
     expect(chordKey('C#m')).toBe(chordKey('Dbm'));
     expect(chordKey('Cadd2')).toBe(chordKey('Cadd9'));
     expect(chordKey('C7')).not.toBe(chordKey('C'));
@@ -81,17 +92,32 @@ describe('chords', () => {
     for (const bad of ['', 'H', 'Cfoo', 'C/', 'C/H', 'C:x']) expect(parseChord(bad)).toBeNull();
   });
   it('names inversions only where asked', () => {
-    const used = (mode: 0 | 1 | 2) =>
-      arrange(bars('C | Am | F | G7'), mode)
-        .flat()
-        .map((c) => c.inversion);
-    expect(used(0)).toEqual(['root', 'root', 'root', 'root']);
-    expect(used(1)[3]).toBe('root');
-    expect(used(1).slice(0, 3)).toEqual(['root', 'backwards', 'middle']);
-    expect(used(2)[3]).not.toBe('root');
+    const keys = (...names: string[]) => names.map(chordKey),
+      used = (allowed: Inversions, progression = 'C | Am | F | G7') =>
+        arrange(bars(progression), allowed)
+          .flat()
+          .map((c) => c.inversion);
+    expect(used(NO_INVERSIONS)).toEqual(['root', 'root', 'root', 'root']);
+    const simple = keys('C', 'Am', 'F');
+    expect(used({ middle: simple, backwards: simple })).toEqual([
+      'root',
+      'backwards',
+      'middle',
+      'root',
+    ]);
+    expect(used(EVERYTHING)[3]).not.toBe('root');
+    // Each chord has its own choice, for each inversion.
+    expect(used({ middle: keys('F'), backwards: [] }, 'C | F | C | Am')).toEqual([
+      'root',
+      'middle',
+      'root',
+      'root',
+    ]);
+    expect(used({ middle: [], backwards: keys('Am') }).slice(0, 2)).toEqual(['root', 'backwards']);
+    expect(used({ middle: keys('Am'), backwards: [] })[1]).not.toBe('backwards');
     // Written inversions win.
     expect(
-      arrange(bars('C:m | F'), 2)
+      arrange(bars('C:m | F'), EVERYTHING)
         .flat()
         .map((c) => c.inversion),
     ).toEqual(['middle', 'root']);
@@ -311,7 +337,7 @@ describe('practice', () => {
 
 describe('rhythms', () => {
   it('place every note inside the bar and always sound a new chord', () => {
-    const played = arrange(bars('C G/B'), 0);
+    const played = arrange(bars('C G/B'), NO_INVERSIONS);
     for (const r of RHYTHMS) {
       for (const hand of [r.right, r.left, r.again ?? {}])
         for (const [s, [, length]] of Object.entries(hand)) {
@@ -348,7 +374,7 @@ describe('count-in', () => {
 describe('note lengths', () => {
   const lefts = (id: Parameters<typeof rhythmById>[0], s: string) => {
     const r = rhythmById(id),
-      played = arrange(bars(s), 0);
+      played = arrange(bars(s), NO_INVERSIONS);
     return played.flatMap((_, bar) =>
       r.count.flatMap((_, step) => {
         const { left, leftLength } = notesAt(r, played, bar, step);
@@ -377,19 +403,23 @@ describe('note lengths', () => {
     ]);
   });
   it('grow with the pedal until the chord ends or the note comes again', () => {
-    const one = arrange(bars('C'), 0),
-      two = arrange(bars('C G'), 0);
+    const one = arrange(bars('C'), NO_INVERSIONS),
+      two = arrange(bars('C G'), NO_INVERSIONS);
     expect(ringing(rhythmById('split68'), one, 0, 0, 48, 1)).toBe(6);
     expect(ringing(rhythmById('split68'), one, 0, 1, 55, 1)).toBe(4);
     expect(ringing(rhythmById('hbb'), two, 0, 2, 60, 2)).toBe(2);
-    expect(ringing(rhythmById('straight'), arrange(bars('C | C'), 0), 0, 0, 48, 16)).toBe(16);
+    expect(
+      ringing(rhythmById('straight'), arrange(bars('C | C'), NO_INVERSIONS), 0, 0, 48, 16),
+    ).toBe(16);
     expect(ringing(rhythmById('oompah'), one, 0, 0, 48, 4)).toBe(4);
   });
 });
 
 describe('left-hand notes', () => {
   const shown = (id: 'lnrc' | 'oompah' | 'split68' | 'twist', s: string) =>
-    [...leftNotes(rhythmById(id), arrange(bars(s), 0)).values()].map((notes) => [...notes]);
+    [...leftNotes(rhythmById(id), arrange(bars(s), NO_INVERSIONS)).values()].map((notes) => [
+      ...notes,
+    ]);
   it('are the ones that the rhythm plays', () => {
     expect(shown('lnrc', 'C')).toEqual([[48]]);
     expect(shown('oompah', 'C | G')).toEqual([
@@ -400,13 +430,13 @@ describe('left-hand notes', () => {
     expect(shown('twist', 'Am')).toEqual([[45, 48, 52]]);
   });
   it('go up with the right hand', () => {
-    const [f] = arrange(bars('F'), 0, true).flat();
+    const [f] = arrange(bars('F'), NO_INVERSIONS, true).flat();
     expect(f).toMatchObject({ low: 53, notes: [65, 69, 72] });
-    expect([...leftNotes(rhythmById('oompah'), arrange(bars('F'), 0, true)).values()]).toEqual([
-      new Set([53, 48]),
-    ]);
+    expect([
+      ...leftNotes(rhythmById('oompah'), arrange(bars('F'), NO_INVERSIONS, true)).values(),
+    ]).toEqual([new Set([53, 48])]);
     // There is no room between the hands here.
-    expect(arrange(bars('F'), 0).flat()[0]?.low).toBe(41);
+    expect(arrange(bars('F'), NO_INVERSIONS).flat()[0]?.low).toBe(41);
   });
   it('leave out what a short chord or a slash chord does not get', () => {
     expect(shown('oompah', 'C G')).toEqual([[48], [43]]);
@@ -462,6 +492,20 @@ describe('saved data', () => {
     const slash = (x: unknown) => decode.settings({ known: [], slash: x })?.slash;
     expect([0, 1, 2, true, false, 'x', undefined].map(slash)).toEqual([0, 1, 2, 1, 0, 0, 0]);
   });
+  it('reads inversions for each chord, with none by default', () => {
+    const read = (x: object) => {
+      const s = decode.settings({ known: [], ...x });
+      return s && [s.middle, s.backwards];
+    };
+    // Unknown chords, and those without inversions, are dropped.
+    const add9 = chordKey('Cadd9');
+    expect(ALL_CHORD_KEYS).toContain(add9);
+    expect(read({ middle: ['0', 'x', add9], backwards: ['7'] })).toEqual([['0'], ['7']]);
+    expect(read({ middle: ['0'], inversions: 2 })).toEqual([['0'], []]);
+    // Older versions had one switch for all chords.
+    for (const none of [0, 1, 2, 'x', undefined])
+      expect(read({ inversions: none })).toEqual([[], []]);
+  });
   it('moves old settings over', () => {
     const keys = (...names: string[]) => names.map(chordKey).sort(),
       old = (x: object) => {
@@ -474,7 +518,7 @@ describe('saved data', () => {
       known: keys('C', 'G', 'Am'),
       training: ['11dim'],
       slash: 0,
-      inversions: 1,
+      ...NO_INVERSIONS,
     });
     const sevenths = old({ chords, extras: ['7ths', 'slash'], inversions: 0 });
     expect(sevenths?.slash).toBe(1);

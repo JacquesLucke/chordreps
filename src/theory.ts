@@ -2,8 +2,14 @@
 // no DOM.
 
 export type Inversion = 'root' | 'middle' | 'backwards';
-// This says which chords get inverted. 0 is none, 1 is simple chords and 2 is all chords.
-export type InversionMode = 0 | 1 | 2;
+// These are the keys of the chords that may be played in each inversion. Root position is always
+// allowed.
+export interface Inversions {
+  readonly middle: readonly string[];
+  readonly backwards: readonly string[];
+}
+export const INVERSIONS = ['middle', 'backwards'] as const satisfies readonly (keyof Inversions)[];
+export const NO_INVERSIONS: Inversions = { middle: [], backwards: [] };
 
 export interface Chord {
   // This is the chord as written, such as "Am7/G".
@@ -161,8 +167,6 @@ export function inKey(c: Chord, key: number): string {
   return `${root}${c.type}/${noteName(SHARP_BASS[bass]?.includes(root) ? SHARPS : FLATS, bass)}`;
 }
 
-// Tells whether this is a plain major or minor chord, or Bdim, over any bass note.
-const isBasic = (c: Chord): boolean => c.type === '' || c.type === 'm' || c.body === 'Bdim';
 export const canInvert = (c: Chord): boolean => !isFixed(c.type);
 
 // This is the highest note on the drawn keyboard.
@@ -214,25 +218,27 @@ function distance(a: readonly number[], b: readonly number[]): number {
 }
 
 // Decides how each chord is played. Written inversions are used if there are any. Otherwise each
-// new chord takes the inversion nearest to the hand's last position.
-export function arrange(bars: readonly Bar[], mode: InversionMode, high = false): PlayedChord[][] {
+// new chord takes the inversion nearest to the hand's last position. Either way, only the allowed ones
+// are used.
+export function arrange(bars: readonly Bar[], allowed: Inversions, high = false): PlayedChord[][] {
   const hinted = bars.some((bar) => bar.some((c) => c.hint));
   const chosen = new Map<string, Inversion>();
   let previous: readonly number[] | null = null;
+  const allowedFor = (c: Chord): Inversion[] =>
+    canInvert(c) ? INVERSIONS.filter((i) => allowed[i].includes(c.key)) : [];
   const nearest = (c: Chord, from: readonly number[]): Inversion => {
     let best: Inversion = 'root';
-    for (const i of ['middle', 'backwards'] as const)
+    for (const i of allowedFor(c))
       if (distance(voice(c, i, high), from) < distance(voice(c, best, high), from)) best = i;
     return best;
   };
   return bars.map((bar) =>
     bar.map((c) => {
       let inversion: Inversion = 'root';
-      if (canInvert(c) && (mode === 2 || (mode === 1 && isBasic(c)))) {
-        if (hinted) inversion = c.hint ?? 'root';
-        else inversion = chosen.get(c.body) ?? (previous ? nearest(c, previous) : 'root');
-        chosen.set(c.body, inversion);
-      }
+      if (hinted) {
+        if (c.hint && allowedFor(c).includes(c.hint)) inversion = c.hint;
+      } else inversion = chosen.get(c.body) ?? (previous ? nearest(c, previous) : 'root');
+      chosen.set(c.body, inversion);
       const notes = voice(c, inversion, high);
       previous = notes;
       return { ...c, inversion, notes, low: lowNear(c.bass ?? c.root, notes) };

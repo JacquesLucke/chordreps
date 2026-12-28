@@ -1,8 +1,15 @@
 // This file handles everything saved on this device. Saved data is checked on the way in, and
 // anything unusable falls back to a default.
-import { ALL_CHORD_KEYS, CHORD_GROUPS, STARTER, progressionByKey, type Settings } from './library';
+import {
+  ALL_CHORD_KEYS,
+  CHORD_GROUPS,
+  INVERTIBLE_KEYS,
+  STARTER,
+  progressionByKey,
+  type Settings,
+} from './library';
 import { RHYTHM_IDS, isRhythmId, type RhythmId } from './rhythms';
-import { pitchClass, type Chord } from './theory';
+import { pitchClass, type Chord, type Inversions } from './theory';
 import { BPM, REPEATS, type Repeats, type Turn } from './practice';
 
 export type Theme = 'light' | 'dark';
@@ -23,6 +30,13 @@ const isObject = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
 const level = (x: unknown, or: 0 | 1 | 2): 0 | 1 | 2 => (x === 0 || x === 1 || x === 2 ? x : or);
+
+// Reads which chords may be inverted. There are none by default. The single switch that older versions
+// had is ignored.
+function inversions(x: Record<string, unknown>): Inversions {
+  const read = (keys: unknown): string[] => INVERTIBLE_KEYS.filter((k) => list(keys).includes(k));
+  return { middle: read(x.middle), backwards: read(x.backwards) };
+}
 
 // Reads old settings. They had the basic chords, and one switch for each other kind of chord. Even
 // older ones had three levels of kinds.
@@ -57,7 +71,7 @@ function oldSettings(x: Record<string, unknown>): Settings {
     known: known.filter((k) => !focus.includes(k)),
     training: known.filter((k) => focus.includes(k)),
     slash: has('slash') ? 1 : 0,
-    inversions: level(x.inversions, STARTER.inversions),
+    ...inversions(x),
   };
 }
 
@@ -71,7 +85,7 @@ export const decode = {
       training,
       // This used to be only on or off.
       slash: x.slash === true ? 1 : level(x.slash, STARTER.slash),
-      inversions: level(x.inversions, STARTER.inversions),
+      ...inversions(x),
     };
   },
   rhythm: (x: unknown): RhythmId => (isRhythmId(x) ? x : RHYTHM_IDS[0]),

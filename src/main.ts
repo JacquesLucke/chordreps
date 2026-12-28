@@ -3,6 +3,7 @@ import './style.css';
 import { keepOffline } from './offline';
 import {
   CHORD_GROUPS,
+  INVERTIBLE_KEYS,
   PROGRESSIONS,
   STARTER,
   fits,
@@ -18,12 +19,15 @@ import { CREDIT, RHYTHMS, rhythmById, type Hand, type Rhythm } from './rhythms';
 import { chordId, clicksAt, leftNotes, Player } from './sound';
 import { loadSaved, save, type Saved, type Theme } from './storage';
 import {
+  INVERSIONS,
+  NO_INVERSIONS,
   arrange,
   parseChord,
   prettyChord,
   prettyNote,
   type Chord,
   type Inversion,
+  type Inversions,
   type PlayedChord,
   voice,
 } from './theory';
@@ -69,9 +73,10 @@ const el = {
   slash: byId('slash', HTMLElement),
   done: byId('done', HTMLElement),
   practice: byId('practice', HTMLButtonElement),
-  move: byId('move', HTMLElement),
+  selection: byId('selection', HTMLElement),
   moveHead: byId('movehead', HTMLElement),
   moveTo: byId('moveto', HTMLElement),
+  deselect: byId('deselect', HTMLButtonElement),
   peek: byId('peek', HTMLElement),
   matches: byId('matches', HTMLElement),
 };
@@ -180,7 +185,7 @@ function show(): void {
   }
   current = {
     progression,
-    bars: arrange(progression.bars, settings.inversions, turn.high),
+    bars: arrange(progression.bars, settings, turn.high),
   };
   el.card.hidden = false;
   el.empty.hidden = true;
@@ -305,7 +310,7 @@ function fitNames(): void {
   }
 }
 
-// The bars use these short forms.
+// The bars and the chords to choose from use these short forms.
 const SHORT: Readonly<Record<Inversion, string>> = { root: '', middle: 'mid', backwards: 'bk' };
 // Writes "C", "C middle" or "C middle /G". The inversion is about the right hand, so it goes before
 // the left hand's note. Root position is not named.
@@ -566,7 +571,7 @@ function toggleHear(): void {
     }));
   player
     .loop(
-      arrange(two ? [[c], [c]] : [[c]], 0),
+      arrange(two ? [[c], [c]] : [[c]], NO_INVERSIONS),
       rhythm,
       () => bpm,
       (now, _chord, step) => {
@@ -640,7 +645,7 @@ const PLACES: readonly (Option<Place> & { readonly hint: string })[] = [
 ];
 const placeOf = (key: string): Place =>
   settings.training.includes(key) ? 'training' : settings.known.includes(key) ? 'known' : 'unknown';
-// These chords are selected, to be moved together.
+// These chords are selected, to be changed together.
 let selected: readonly string[] = [];
 // These groups of unknown chords were opened or closed by hand.
 const opened = new Map<string, boolean>();
@@ -656,9 +661,26 @@ function moveSelected(to: Place): void {
   // The button that was pressed is gone now.
   el.practice.focus({ preventScroll: true });
 }
-// While chords are selected, the bottom row asks where to move them.
-function drawMove(): void {
-  el.move.hidden = !selected.length;
+function deselect(): void {
+  selected = [];
+  drawSettings();
+  el.practice.focus({ preventScroll: true });
+}
+// Allows an inversion for all selected chords, or forbids it if all of them have it already. They stay
+// selected, so that the other inversion can be changed too.
+function toggleInversion(inversion: keyof Inversions): void {
+  const keys = selected.filter((k) => INVERTIBLE_KEYS.includes(k)),
+    rest = settings[inversion].filter((k) => !keys.includes(k)),
+    all = keys.every((k) => settings[inversion].includes(k));
+  change({ [inversion]: all ? rest : [...rest, ...keys] });
+  // The button that was pressed has been replaced.
+  el.inversions
+    .querySelector<HTMLElement>(`[data-inversion='${inversion}']`)
+    ?.focus({ preventScroll: true });
+}
+// While chords are selected, the bottom rows offer to move them and to change their inversions.
+function drawSelection(): void {
+  el.selection.hidden = !selected.length;
   el.done.hidden = selected.length > 0;
   el.moveHead.textContent = `Move ${selected.length} to`;
   el.moveTo.replaceChildren(
@@ -667,6 +689,28 @@ function drawMove(): void {
         moveSelected(value);
       }),
     ),
+  );
+  const keys = selected.filter((k) => INVERTIBLE_KEYS.includes(k));
+  el.inversions.replaceChildren(
+    ...INVERSIONS.map((inversion) => {
+      const n = keys.filter((k) => settings[inversion].includes(k)).length;
+      const b = button(
+        inversion === 'middle' ? 'Middle' : 'Backwards',
+        {
+          'aria-pressed': n > 0 && n < keys.length ? 'mixed' : n > 0,
+          'data-inversion': inversion,
+          disabled: !keys.length,
+          title: keys.length
+            ? `Allow the ${inversion} inversion for the selected chords`
+            : 'These chords have no inversions',
+        },
+        () => {
+          toggleInversion(inversion);
+        },
+      );
+      if (n > 0 && n < keys.length) b.append(h('small', {}, `${n} of ${keys.length}`));
+      return b;
+    }),
   );
 }
 
@@ -721,15 +765,25 @@ function chordChips(chords: readonly Chord[]): HTMLElement {
     'div',
     { class: 'chips' },
     ...chords.map((c) => {
-      const chip = button(prettyChord(c), { 'aria-pressed': selected.includes(c.key) }, () => {
-        if (held) {
-          held = false;
-          return;
-        }
-        selected = toggled(selected, c.key);
-        chip.setAttribute('aria-pressed', String(selected.includes(c.key)));
-        drawMove();
-      });
+      const name = prettyChord(c),
+        allowed = INVERSIONS.filter((i) => settings[i].includes(c.key));
+      const chip = button(
+        name,
+        {
+          'aria-pressed': selected.includes(c.key),
+          'aria-label': [name, ...allowed].join(', '),
+        },
+        () => {
+          if (held) {
+            held = false;
+            return;
+          }
+          selected = toggled(selected, c.key);
+          chip.setAttribute('aria-pressed', String(selected.includes(c.key)));
+          drawSelection();
+        },
+      );
+      if (allowed.length) chip.append(h('small', {}, allowed.map((i) => SHORT[i]).join(' ')));
       addPeek(chip, c);
       return chip;
     }),
@@ -783,18 +837,6 @@ function drawChords(fitting: readonly Progression[]): void {
 }
 function drawSettings(): void {
   hidePeek();
-  segment<Settings['inversions']>(
-    el.inversions,
-    [
-      { label: 'Not yet', value: 0 },
-      { label: 'Simple chords', value: 1 },
-      { label: 'All chords', value: 2 },
-    ],
-    settings.inversions,
-    (inversions) => {
-      change({ inversions });
-    },
-  );
   segment<Settings['slash']>(
     el.slash,
     [
@@ -810,7 +852,7 @@ function drawSettings(): void {
   const fitting = PROGRESSIONS.filter((p) => fits(p, settings) && suits(p, rhythm)),
     n = new Set(fitting.map((p) => p.pattern)).size;
   drawChords(fitting);
-  drawMove();
+  drawSelection();
   el.matches.textContent = `${n === 1 ? '1 pattern fits' : `${n} patterns fit`}, ${fitting.length} counting every key`;
 }
 function openSettings(): void {
@@ -919,6 +961,7 @@ function start(): void {
   });
   document.addEventListener('fullscreenchange', drawFullscreen);
   drawFullscreen();
+  el.deselect.addEventListener('click', deselect);
   el.settingsDlg.addEventListener('scroll', hidePeek);
   el.settingsDlg.addEventListener('close', () => {
     hidePeek();

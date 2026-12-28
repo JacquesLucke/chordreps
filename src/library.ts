@@ -1,13 +1,15 @@
 // This file holds the progressions, and the settings that decide which of them fit.
 import raw from './progressions.json';
 import {
+  NO_INVERSIONS,
+  canInvert,
   inKey,
   parseChord,
   pitchClass,
   type Bar,
   type Chord,
   type ChordType,
-  type InversionMode,
+  type Inversions,
 } from './theory';
 import type { Meter, Rhythm } from './rhythms';
 
@@ -134,7 +136,7 @@ export function originOf(
   return { stored: origin, shift: up > 6 ? up - 12 : up, home: inKey(c, up) };
 }
 
-export interface Settings {
+export interface Settings extends Inversions {
   // These are the keys of the chords you know, and of those you are training. No chord is in both.
   readonly known: readonly string[];
   // If there are any, every progression has at least one of them.
@@ -142,7 +144,6 @@ export interface Settings {
   // This says whether chords have another note in the left hand. 0 is never, 1 is sometimes and 2 is
   // at least once in every progression.
   readonly slash: 0 | 1 | 2;
-  readonly inversions: InversionMode;
 }
 
 interface ChordGroup {
@@ -183,16 +184,17 @@ export const CHORD_GROUPS: readonly ChordGroup[] = [
     ).filter((c) => used.has(c.key) && !basicKeys.has(c.key)),
   })),
 ];
-export const ALL_CHORD_KEYS: readonly string[] = CHORD_GROUPS.flatMap((g) => g.chords).map(
-  (c) => c.key,
-);
+const ALL_CHORDS = CHORD_GROUPS.flatMap((g) => g.chords);
+export const ALL_CHORD_KEYS: readonly string[] = ALL_CHORDS.map((c) => c.key);
+// Some shapes have no inversions.
+export const INVERTIBLE_KEYS: readonly string[] = ALL_CHORDS.filter(canInvert).map((c) => c.key);
 
 // These most basic chords are known at the first visit.
 export const STARTER: Settings = {
   known: chordsOf(['C', 'Dm', 'Em', 'F', 'G', 'Am']).map((c) => c.key),
   training: [],
   slash: 0,
-  inversions: 0,
+  ...NO_INVERSIONS,
 };
 
 export function fits(p: Progression, s: Settings): boolean {

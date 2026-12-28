@@ -106,15 +106,18 @@
       <div id="chordgroups"></div>
       <div class="grouphead" id="slashhead">Slash chords, like C/G</div>
       <div class="seg" id="slash" role="group" aria-labelledby="slashhead"></div>
-      <div class="grouphead" id="invhead">Inversions</div>
-      <div class="seg" id="inv" role="group" aria-labelledby="invhead"></div>
       <p class="acts" id="done">
         <span id="matches"></span
         ><button type="button" class="main" id="practice" data-close autofocus>Practice</button>
       </p>
-      <div class="acts" id="move" role="group" aria-labelledby="movehead" hidden>
+      <div class="acts" id="selection" role="group" aria-label="Selected chords" hidden>
         <span id="movehead"></span>
-        <div class="seg" id="moveto"></div>
+        <div class="seg" id="moveto" role="group" aria-labelledby="movehead"></div>
+        <span id="invhead">Inversions</span>
+        <div class="seg" id="inv" role="group" aria-labelledby="invhead"></div>
+        <button type="button" id="deselect" title="Deselect" aria-label="Deselect">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4l12 12M16 4L4 16" /></svg>
+        </button>
       </div>
       <div id="peek" role="tooltip" hidden></div>
     </dialog>
