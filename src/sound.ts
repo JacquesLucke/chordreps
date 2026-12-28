@@ -149,6 +149,13 @@ export function playNote(
   return source;
 }
 
+declare global {
+  interface Navigator {
+    // Only Safari has this so far, and TypeScript does not know it.
+    readonly audioSession?: { type: string };
+  }
+}
+
 interface Engine {
   readonly ctx: AudioContext;
   readonly out: AudioNode;
@@ -179,6 +186,8 @@ export class Player {
   // Web Audio.
   private async start(): Promise<Engine> {
     if (!this.engine) {
+      // Otherwise iPhones play nothing in silent mode.
+      if (navigator.audioSession) navigator.audioSession.type = 'playback';
       // Steady sound matters more than a few milliseconds of delay.
       const ctx = new AudioContext({ latencyHint: 'playback' });
       const out = ctx.createDynamicsCompressor();
