@@ -157,7 +157,8 @@ function back(): void {
   show();
 }
 
-// Changes what is on screen. If it was playing, the new progression or rhythm plays right away.
+// Changes what is on screen. If it was playing, the new progression or rhythm starts by itself, after a
+// count-in.
 function go(move: () => void): void {
   const wasPlaying = playing;
   move();
@@ -405,14 +406,20 @@ function togglePlay(): void {
   el.play.textContent = 'Stop';
   let lit: Element | undefined;
   player
-    .loop(current.bars, rhythm, tempo, (bar, chord) => {
-      const cell = el.bars.children[bar]?.children[chord];
-      if (cell === lit) return;
-      lit?.classList.remove('now');
-      cell?.classList.add('now');
-      cell?.scrollIntoView({ block: 'nearest' });
-      lit = cell;
-    })
+    .loop(
+      current.bars,
+      rhythm,
+      tempo,
+      (bar, chord) => {
+        const cell = el.bars.children[bar]?.children[chord];
+        if (cell === lit) return;
+        lit?.classList.remove('now');
+        cell?.classList.add('now');
+        cell?.scrollIntoView({ block: 'nearest' });
+        lit = cell;
+      },
+      true,
+    )
     .catch(soundFailed);
 }
 const quarterNote = (): SVGSVGElement =>

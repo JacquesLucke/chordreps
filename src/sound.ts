@@ -118,6 +118,11 @@ export function leftNotes(rhythm: Rhythm, bars: Bars): Map<string, Set<number>> 
   return found;
 }
 
+// Says whether the count-in clicks at this step of its bar. It clicks on every beat, and in 6/8 on
+// every count.
+export const clicksAt = ({ time, count, meter }: Rhythm, step: number): boolean =>
+  time === '6/8' || step % (count.length / meter) === 0;
+
 // Plays a note computed earlier, with a slightly different touch each time. A harder touch is
 // brighter, not just louder.
 export function playNote(
@@ -184,22 +189,37 @@ export class Player {
     return sound;
   }
 
-  private note(
-    { ctx, out }: Engine,
-    midi: number,
-    when: number,
-    length: number,
-    volume: number,
-  ): void {
+  private output({ ctx, out }: Engine): GainNode {
     if (!this.bus) {
       this.bus = ctx.createGain();
       this.bus.connect(out);
     }
-    const source = playNote(ctx, this.sound(ctx, midi), this.bus, when, length, volume);
+    return this.bus;
+  }
+  private track(source: AudioScheduledSourceNode): void {
     this.ringing.add(source);
     source.onended = () => {
       this.ringing.delete(source);
     };
+  }
+
+  private note(engine: Engine, midi: number, when: number, length: number, volume: number): void {
+    const { ctx } = engine;
+    this.track(playNote(ctx, this.sound(ctx, midi), this.output(engine), when, length, volume));
+  }
+
+  // The first click of a bar is higher.
+  private click(engine: Engine, when: number, first: boolean): void {
+    const source = engine.ctx.createOscillator(),
+      gain = engine.ctx.createGain();
+    source.frequency.value = first ? 1600 : 1100;
+    gain.gain.setValueAtTime(0, when);
+    gain.gain.linearRampToValueAtTime(first ? 0.3 : 0.2, when + 0.002);
+    gain.gain.setTargetAtTime(0, when + 0.002, 0.012);
+    source.connect(gain).connect(this.output(engine));
+    source.start(when);
+    source.stop(when + 0.1);
+    this.track(source);
   }
 
   stop(): void {
@@ -231,12 +251,14 @@ export class Player {
     for (const n of notes) this.note(engine, n, when, 1.4, 0.16);
   }
 
-  // Repeats the bars until stop() is called. The onStep callback follows what is heard.
+  // Repeats the bars until stop() is called. The onStep callback follows what is heard. With
+  // `countIn`, one bar of clicks comes first.
   async loop(
     bars: Bars,
     rhythm: Rhythm,
     bpm: () => number,
     onStep: (bar: number, chord: number, step: number) => void,
+    countIn = false,
   ): Promise<void> {
     this.stop();
     const run = this.run,
@@ -250,16 +272,29 @@ export class Player {
         const { right, left } = notesAt(rhythm, bars, b, i);
         for (const n of [...right, ...left]) this.sound(engine.ctx, n);
       }
-    let bar = 0,
+    // Bar -1 is the count-in.
+    let bar = countIn ? -1 : 0,
       step = 0,
       at = engine.ctx.currentTime + 0.12;
+    const advance = (length: number): void => {
+      at += length;
+      if (++step === steps) {
+        step = 0;
+        bar = (bar + 1) % bars.length;
+      }
+    };
     const schedule = (): void => {
       const now = engine.ctx.currentTime;
       // The page was asleep, so carry on from here.
       if (at < now) at = now + 0.05;
       while (at < now + 0.3) {
-        const length = (rhythm.meter * 60) / bpm() / steps,
-          { right, left, rightLength, leftLength, chord } = notesAt(rhythm, bars, bar, step);
+        const length = (rhythm.meter * 60) / bpm() / steps;
+        if (bar < 0) {
+          if (clicksAt(rhythm, step)) this.click(engine, at, step === 0);
+          advance(length);
+          continue;
+        }
+        const { right, left, rightLength, leftLength, chord } = notesAt(rhythm, bars, bar, step);
         // Keys and pedal come up a little early, so that the next notes are heard on their own.
         const held = (n: number, written: number): number =>
           Math.max(0.12, ringing(rhythm, bars, bar, step, n, written) * length - 0.05);
@@ -274,11 +309,7 @@ export class Player {
           },
           (at - now + (engine.ctx.outputLatency || 0)) * 1000,
         );
-        at += length;
-        if (++step === steps) {
-          step = 0;
-          bar = (bar + 1) % bars.length;
-        }
+        advance(length);
       }
     };
     schedule();

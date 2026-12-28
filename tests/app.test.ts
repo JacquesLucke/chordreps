@@ -17,7 +17,7 @@ import {
 import { isPlayable, pickNext, pickTempo, type Turn } from '../src/practice';
 import { RHYTHMS, rhythmById } from '../src/rhythms';
 import { pianoNote } from '../src/piano';
-import { leftNotes, notesAt, ringing } from '../src/sound';
+import { clicksAt, leftNotes, notesAt, ringing } from '../src/sound';
 import { decode } from '../src/storage';
 import { arrange, chordKey, parseChord, prettyChord, voice, type Chord } from '../src/theory';
 
@@ -350,6 +350,20 @@ describe('rhythms', () => {
         chord: 1,
       });
     }
+  });
+});
+
+describe('count-in', () => {
+  it('clicks once per beat, or per count in 6/8', () => {
+    const clicks = (id: Parameters<typeof rhythmById>[0]) => {
+      const r = rhythmById(id);
+      return r.count.flatMap((_, step) => (clicksAt(r, step) ? [step] : []));
+    };
+    expect(clicks('hbb')).toEqual([0, 2, 4, 6]);
+    expect(clicks('three')).toEqual([0, 2, 4]);
+    expect(clicks('reggae')).toEqual([0, 4, 8, 12]);
+    expect(clicks('shuffle')).toEqual([0, 3, 6, 9]);
+    expect(clicks('split68')).toEqual([0, 1, 2, 3, 4, 5]);
   });
 });
 
