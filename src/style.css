@@ -346,6 +346,27 @@ em {
   background: radial-gradient(circle at 3px 3px, var(--ink) 2.6px, transparent 3px) 0 0/6px 16px
     repeat-y;
 }
+
+/* This small mark moves along the bottom of the bar being played. It looks like the one for middle C. */
+.progress {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.bar:last-child .progress {
+  right: 20px;
+}
+.progress i {
+  position: absolute;
+  bottom: 0;
+  width: 12px;
+  height: 7px;
+  margin-left: -6px;
+  background: var(--ink);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+  opacity: 0.7;
+}
 .bar span {
   flex: 1 1 0;
   min-width: max-content;

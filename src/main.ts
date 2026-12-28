@@ -241,7 +241,8 @@ function openAbout(): void {
 function fitBars(): void {
   el.bars.classList.remove('split');
   const tooNarrow = [...el.bars.children].some((bar) => {
-    const tops = [...bar.children].map((c) => c.getBoundingClientRect().top);
+    // The mark that moves through the bar being played does not count.
+    const tops = [...bar.querySelectorAll('span')].map((c) => c.getBoundingClientRect().top);
     return bar.scrollWidth > bar.clientWidth || tops.some((top) => top !== tops[0]);
   });
   el.bars.classList.toggle('split', tooNarrow);
@@ -368,6 +369,7 @@ function halt(): void {
   el.play.textContent = 'Play';
   el.hear.textContent = 'Hear it on C';
   el.countIn.replaceChildren();
+  el.bars.querySelector('.progress')?.remove();
   for (const e of document.querySelectorAll('.now')) e.classList.remove('now');
 }
 function soundFailed(): void {
@@ -383,9 +385,15 @@ function togglePlay(): void {
   playing = true;
   el.play.textContent = 'Stop';
   // One block per click fills up during the count-in, and they are gone when the first chord starts.
-  const clicks = [...rhythm.count.keys()].filter((step) => clicksAt(rhythm, step)),
+  const steps = rhythm.count.length,
+    meter = rhythm.meter,
+    clicks = [...rhythm.count.keys()].filter((step) => clicksAt(rhythm, step)),
     blocks = clicks.map(() => h('i'));
   el.countIn.replaceChildren(...blocks);
+  // After that a mark moves through the bar being played, so that you can join in again after a
+  // mistake.
+  const mark = h('i'),
+    progress = h('div', { class: 'progress', 'aria-hidden': true }, mark);
   el.bars.firstElementChild?.scrollIntoView({ block: 'nearest' });
   let lit: Element | undefined;
   player
@@ -399,7 +407,15 @@ function togglePlay(): void {
           return;
         }
         el.countIn.replaceChildren();
-        const cell = el.bars.children[bar]?.children[chord];
+        const played = el.bars.children[bar],
+          cell = played?.children[chord];
+        // The mark goes last, so that the chords keep their places.
+        if (progress.parentElement !== played) played?.append(progress);
+        // Each step moves it on by one step, so it stays with the music when the tempo changes.
+        mark.animate(
+          { left: [`${(step / steps) * 100}%`, `${((step + 1) / steps) * 100}%`] },
+          { duration: (meter * 60_000) / bpm / steps, fill: 'forwards' },
+        );
         if (cell === lit) return;
         lit?.classList.remove('now');
         cell?.classList.add('now');
