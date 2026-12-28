@@ -12,7 +12,7 @@ import {
 import type { Meter, Rhythm } from './rhythms';
 
 export interface Progression {
-  // The chords are the stable identity. Favorites are saved under it.
+  // The chords are the stable identity. The history is saved under it.
   readonly key: string;
   // This is the same for the progression in every key.
   readonly pattern: string;
@@ -108,7 +108,7 @@ export function inAllKeys(rows: readonly string[]): string[] {
 
 export const PROGRESSIONS: readonly Progression[] = loadProgressions(inAllKeys(raw));
 const byKey = new Map(PROGRESSIONS.map((p) => [p.key, p]));
-// Finds a progression by its key. This also works for old favorites that are no longer in the set,
+// Finds a progression by its key. This also works for old turns that are no longer in the set,
 // since the key spells out their chords.
 export function progressionByKey(key: string): Progression | undefined {
   const known = byKey.get(key);
@@ -121,7 +121,7 @@ export function progressionByKey(key: string): Progression | undefined {
 
 const stored = new Map(PROGRESSIONS.filter((_, i) => i % 12 === 0).map((p) => [p.pattern, p]));
 // Finds the pattern as stored, in C, and how many keys this progression is from there, from -5
-// (down) to 6 (up). Returns undefined for old favorites that are no longer in the set.
+// (down) to 6 (up). Returns undefined for old turns that are no longer in the set.
 export function originOf(
   p: Progression,
 ): { readonly stored: Progression; readonly shift: number; readonly home: string } | undefined {
@@ -186,7 +186,6 @@ export const CHORD_GROUPS: readonly ChordGroup[] = [
 export const ALL_CHORD_KEYS: readonly string[] = CHORD_GROUPS.flatMap((g) => g.chords).map(
   (c) => c.key,
 );
-const listed = new Set(ALL_CHORD_KEYS);
 
 // These most basic chords are known at the first visit.
 export const STARTER: Settings = {
@@ -199,8 +198,7 @@ export const STARTER: Settings = {
 export function fits(p: Progression, s: Settings): boolean {
   return (
     (p.slash ? s.slash !== 0 : s.slash !== 2) &&
-    // Old favorites may have chords that are not listed. You cannot say whether you know those.
-    p.needs.every((n) => s.known.includes(n) || s.training.includes(n) || !listed.has(n)) &&
+    p.needs.every((n) => s.known.includes(n) || s.training.includes(n)) &&
     (!s.training.length || p.needs.some((n) => s.training.includes(n)))
   );
 }

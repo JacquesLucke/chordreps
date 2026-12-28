@@ -8,8 +8,6 @@ export interface Turn {
   readonly bpm: number | null;
   // The right hand plays in the higher of its two places, where there is room.
   readonly high: boolean;
-  // The turn was opened from favorites, so it is shown even if it uses something switched off.
-  readonly chosen: boolean;
 }
 type Random = () => number;
 export const BPM = { min: 40, max: 180, step: 5, initial: 80 } as const;
@@ -63,10 +61,10 @@ export function pickNext(
   const keys = pick(wanted.length ? wanted : open, random) ?? [];
   const unplayed = keys.filter((p) => !history.some((t) => t.key === p.key));
   const p = pick(unplayed.length ? unplayed : keys, random);
-  return p ? { key: p.key, bpm: null, high: random() < 0.5, chosen: false } : null;
+  return p ? { key: p.key, bpm: null, high: random() < 0.5 } : null;
 }
 
 export function isPlayable(turn: Turn, settings: Settings, rhythm: Rhythm): boolean {
   const p = progressionByKey(turn.key);
-  return p !== undefined && suits(p, rhythm) && (turn.chosen || fits(p, settings));
+  return p !== undefined && suits(p, rhythm) && fits(p, settings);
 }

@@ -4,7 +4,7 @@ export async function keepOffline(): Promise<void> {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
   try {
     await navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
-    // This asks the browser not to clear the app and the favorites when space runs low.
+    // This asks the browser not to clear the app and the settings when space runs low.
     if (!(await navigator.storage.persisted())) await navigator.storage.persist();
   } catch (e) {
     // The app works without this, as long as there is a connection.

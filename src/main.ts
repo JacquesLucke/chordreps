@@ -35,7 +35,6 @@ const el = {
   emptyText: byId('emptytext', HTMLElement),
   emptyRhythm: byId('emptyRhythm', HTMLButtonElement),
   emptyBtn: byId('emptybtn', HTMLButtonElement),
-  openFavs: byId('openFavs', HTMLButtonElement),
   openSettings: byId('openSettings', HTMLButtonElement),
   theme: byId('theme', HTMLButtonElement),
   fullscreen: byId('fullscreen', HTMLButtonElement),
@@ -46,8 +45,6 @@ const el = {
   chords: byId('chords', HTMLElement),
   bars: byId('bars', HTMLElement),
   back: byId('back', HTMLButtonElement),
-  fav: byId('fav', HTMLButtonElement),
-  favLabel: byId('favlabel', HTMLElement),
   slower: byId('slower', HTMLButtonElement),
   faster: byId('faster', HTMLButtonElement),
   bpm: byId('bpm', HTMLOutputElement),
@@ -73,10 +70,6 @@ const el = {
   moveTo: byId('moveto', HTMLElement),
   peek: byId('peek', HTMLElement),
   matches: byId('matches', HTMLElement),
-  favsDlg: byId('favsDlg', HTMLDialogElement),
-  favOnly: byId('favonly', HTMLElement),
-  favNote: byId('favNote', HTMLElement),
-  favList: byId('favlist', HTMLElement),
 };
 
 // This section shows messages.
@@ -94,17 +87,13 @@ let saveWarned = false;
 function store<K extends keyof Saved>(name: K, value: Saved[K]): void {
   if (save(name, value) || saveWarned) return;
   saveWarned = true;
-  notify(
-    'This browser is not letting the app save. Favorites and settings will be gone when you close it.',
-  );
+  notify('This browser is not letting the app save. Your settings will be gone when you close it.');
 }
 
 // This section holds the state of the app.
 
 const saved = loadSaved();
 let settings: Settings = saved.settings ?? STARTER;
-let favorites = saved.favorites;
-let favoritesOnly = saved.favoritesOnly;
 let rhythm: Rhythm = rhythmById(saved.rhythm);
 let bpm = saved.bpm;
 let history = saved.history;
@@ -138,10 +127,7 @@ function next(): void {
   const later = nearest(1);
   if (later !== undefined) at = later;
   else {
-    const pool = favoritesOnly
-      ? favorites.flatMap((key) => progressionByKey(key) ?? [])
-      : PROGRESSIONS;
-    const turn = pickNext(pool, settings, rhythm, history);
+    const turn = pickNext(PROGRESSIONS, settings, rhythm, history);
     if (!turn) {
       showEmpty();
       return;
@@ -173,15 +159,13 @@ function showEmpty(): void {
   current = null;
   el.card.hidden = true;
   el.empty.hidden = false;
-  for (const b of [el.fav, el.play, el.back]) b.disabled = true;
-  el.emptyText.textContent = favoritesOnly
-    ? 'None of your favorites fit your rhythm and the chords you have switched on. Practice everything again, or change those.'
-    : settings.slash === 2
+  el.play.disabled = el.back.disabled = true;
+  el.emptyText.textContent =
+    settings.slash === 2
       ? 'No progression with a slash chord fits. Add a few more chords, or allow slash chords without training them.'
       : settings.training.length
         ? 'No progression has a chord in focus and otherwise only chords you know. Add a few more chords to either.'
         : 'Add a few more chords to the ones you know.';
-  el.emptyBtn.textContent = favoritesOnly ? 'Open favorites' : 'Choose chords';
   // Rhythms with four beats suit every progression, so another one would not help.
   el.emptyRhythm.hidden = rhythm.meter === 4;
 }
@@ -200,7 +184,7 @@ function show(): void {
   };
   el.card.hidden = false;
   el.empty.hidden = true;
-  el.fav.disabled = el.play.disabled = false;
+  el.play.disabled = false;
   el.back.disabled = nearest(-1) === undefined;
   el.code.textContent = progression.code;
   el.rhythmName.textContent = rhythm.name;
@@ -220,7 +204,6 @@ function show(): void {
     ),
   );
   fit();
-  drawFavorite();
   store('history', history);
   el.main.scrollTop = 0;
 }
@@ -376,12 +359,6 @@ function keyboard(
     ...left.map((k) => dot(k, 'd left', right.includes(k))),
     svg('path', { class: 'mid', d: `M${x(60) * W + 5} 39.5l3 4.5h-6z` }),
   );
-}
-
-function drawFavorite(): void {
-  const on = current !== null && favorites.includes(current.progression.key);
-  el.fav.setAttribute('aria-pressed', String(on));
-  el.favLabel.textContent = on ? 'Saved' : 'Favorite';
 }
 
 // This section plays the progression and sets the tempo.
@@ -773,76 +750,17 @@ function openSettings(): void {
   el.settingsDlg.showModal();
 }
 
-// Runs after the rhythm, settings or favorites changed. Keeps the current progression if it still
+// Runs after the rhythm or settings changed. Keeps the current progression if it still
 // fits, and moves on otherwise.
 function refresh(): void {
   // Anything ahead was picked with the old choices.
   history = history.slice(0, at + 1);
   const turn = history[at];
-  if (
-    !turn ||
-    !isPlayable(turn, settings, rhythm) ||
-    (favoritesOnly && !favorites.includes(turn.key))
-  ) {
+  if (!turn || !isPlayable(turn, settings, rhythm)) {
     next();
     return;
   }
   show();
-}
-
-// This section handles the favorites.
-
-function setFavorites(keys: string[]): void {
-  favorites = keys;
-  store('favorites', favorites);
-  drawFavorite();
-}
-function drawFavorites(): void {
-  segment(
-    el.favOnly,
-    [
-      { label: 'Practice everything', value: false },
-      { label: 'Favorites only', value: true },
-    ],
-    favoritesOnly,
-    (only) => {
-      favoritesOnly = only;
-      store('favoritesOnly', only);
-      drawFavorites();
-    },
-  );
-  const shown = favorites.flatMap((key) => progressionByKey(key) ?? []);
-  el.favNote.hidden = shown.every((p) => suits(p, rhythm));
-  const rows = shown.map((p) => {
-    const open = button('', { class: 'open', disabled: !suits(p, rhythm) }, () => {
-      openFavorite(p);
-    });
-    const text = p.bars
-      .slice(0, 8)
-      .map((b) => b.map(prettyChord).join(' '))
-      .join(' | ');
-    open.append(h('b', {}, p.code), p.bars.length > 8 ? `${text} …` : text);
-    return h(
-      'div',
-      {},
-      open,
-      button('Remove', { 'aria-label': `Remove ${p.code}` }, () => {
-        setFavorites(favorites.filter((k) => k !== p.key));
-        drawFavorites();
-      }),
-    );
-  });
-  el.favList.replaceChildren(
-    ...(rows.length ? rows : [h('p', {}, 'Tap the heart to keep a progression here.')]),
-  );
-}
-function openFavorite(p: Progression): void {
-  history = [
-    ...history.slice(0, at + 1),
-    { key: p.key, bpm: pickTempo(bpm), high: Math.random() < 0.5, chosen: true },
-  ].slice(-60);
-  at = history.length - 1;
-  el.favsDlg.close();
 }
 
 // Names a button that is only an icon.
@@ -914,15 +832,13 @@ function start(): void {
   el.faster.addEventListener('click', () => {
     changeTempo(BPM.step);
   });
-  el.fav.addEventListener('click', () => {
-    if (current) setFavorites(toggled(favorites, current.progression.key));
-  });
   el.rhythm.addEventListener('click', openRhythm);
   el.code.addEventListener('click', openAbout);
   el.hear.addEventListener('click', toggleHear);
   el.chooseRhythm.addEventListener('click', openChoices);
   el.emptyRhythm.addEventListener('click', openChoices);
   el.openSettings.addEventListener('click', openSettings);
+  el.emptyBtn.addEventListener('click', openSettings);
   el.theme.addEventListener('click', toggleTheme);
   deviceDark.addEventListener('change', drawTheme);
   drawTheme();
@@ -931,23 +847,10 @@ function start(): void {
   });
   document.addEventListener('fullscreenchange', drawFullscreen);
   drawFullscreen();
-  const openFavorites = (): void => {
-    halt();
-    drawFavorites();
-    el.favsDlg.showModal();
-  };
-  el.openFavs.addEventListener('click', openFavorites);
-  el.emptyBtn.addEventListener('click', () => {
-    if (favoritesOnly) openFavorites();
-    else openSettings();
-  });
   el.settingsDlg.addEventListener('scroll', hidePeek);
   el.settingsDlg.addEventListener('close', () => {
     hidePeek();
     store('settings', settings);
-    refresh();
-  });
-  el.favsDlg.addEventListener('close', () => {
     refresh();
   });
   for (const dialog of document.querySelectorAll('dialog')) {
@@ -956,7 +859,7 @@ function start(): void {
         dialog.close();
     });
     dialog.addEventListener('close', () => {
-      if (hearing || dialog === el.settingsDlg || dialog === el.favsDlg) halt();
+      if (hearing || dialog === el.settingsDlg) halt();
     });
   }
   for (const type of ['pointerdown', 'keydown'] as const)

@@ -193,18 +193,13 @@ describe('progressions', () => {
     expect(both.length).toBeGreaterThan(0);
     expect(both).toEqual(only.filter((p) => p.needs.includes('9m')));
   });
-  it('does not hold back favorites with chords that are not listed', () => {
-    const [old] = loadProgressions(['C | Ddim7']);
-    expect(ALL_CHORD_KEYS).not.toContain(chordKey('Ddim7'));
-    expect(old && fits(old, STARTER)).toBe(true);
-  });
-  it('still opens favorites from an earlier set', () => {
+  it('still opens turns from an earlier set', () => {
     const old = 'C Cadd2/E|Bbdim|Ebm7/Db';
     expect(PROGRESSIONS.some((p) => p.key === old)).toBe(false);
     expect(progressionByKey(old)?.bars).toHaveLength(3);
     // Older keys start with a number.
-    expect(decode.favorites([`4 ${old}`, old, 'C|nope', '5 C|G', '4 '])).toEqual([old]);
-    expect(decode.history([{ key: `3 ${old}` }])[0]?.key).toBe(old);
+    const keys = [`4 ${old}`, `3 ${old}`, old, 'C|nope', '5 C|G', '4 '];
+    expect(decode.history(keys.map((key) => ({ key }))).map((t) => t.key)).toEqual([old, old, old]);
   });
   it('knows how far a progression is from the stored one', () => {
     PROGRESSIONS.forEach((p, i) => {
@@ -317,15 +312,14 @@ describe('practice', () => {
     expect(walking).toBeLessThan(1);
     expect(share(FOUR)).toBeLessThan(0.88);
   });
-  it('copes with nothing, or a single favorite', () => {
+  it('copes with nothing, or a single progression', () => {
     expect(pickNext(PROGRESSIONS, { ...STARTER, known: [] }, FOUR, [])).toBeNull();
     const one = PROGRESSIONS.filter((p) => fits(p, STARTER)).slice(0, 1),
       first = pickNext(one, STARTER, FOUR, []);
     expect(first && pickNext(one, STARTER, FOUR, [first])).not.toBeNull();
     const split = loadProgressions(['C F | G']);
     expect(pickNext(split, STARTER, THREE, [])).toBeNull();
-    // Even a favorite you opened yourself has to suit the rhythm.
-    const turn: Turn = { key: 'C F|G', bpm: null, high: false, chosen: true };
+    const turn: Turn = { key: 'C F|G', bpm: null, high: false };
     expect(isPlayable(turn, STARTER, FOUR)).toBe(true);
     expect(isPlayable(turn, STARTER, THREE)).toBe(false);
   });
@@ -466,7 +460,6 @@ describe('saved data', () => {
     ]) {
       expect(decode.settings(junk)).toBeNull();
       expect(decode.theme(junk)).toBeNull();
-      expect(decode.favorites(junk)).toEqual([]);
       expect(decode.history(junk)).toEqual([]);
     }
     expect(decode.bpm(9999)).toBe(80);

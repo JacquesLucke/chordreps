@@ -9,8 +9,6 @@ export type Theme = 'light' | 'dark';
 export interface Saved {
   // This is null until you change them.
   settings: Settings | null;
-  favorites: string[];
-  favoritesOnly: boolean;
   // This is the rhythm you chose. It stays until you choose another one.
   rhythm: RhythmId;
   // This is the tempo you set. Each progression is played near it.
@@ -78,11 +76,6 @@ export const decode = {
       inversions: level(x.inversions, STARTER.inversions),
     };
   },
-  favorites: (x: unknown): string[] =>
-    [...new Set(list(x).flatMap((k) => (typeof k === 'string' ? currentKey(k) : [])))].filter(
-      (k) => progressionByKey(k) !== undefined,
-    ),
-  favoritesOnly: (x: unknown): boolean => x === true,
   rhythm: (x: unknown): RhythmId => (isRhythmId(x) ? x : RHYTHM_IDS[0]),
   bpm: (x: unknown): number => tempo(x) ?? BPM.initial,
   theme: (x: unknown): Theme | null => (x === 'light' || x === 'dark' ? x : null),
@@ -94,7 +87,6 @@ export const decode = {
               key: currentKey(t.key),
               bpm: tempo(t.bpm),
               high: t.high === true,
-              chosen: t.chosen === true,
             },
           ]
         : [],
@@ -114,12 +106,10 @@ function read(name: string): unknown {
     return null;
   }
 }
-// Loads everything. Favorites used to be saved under the British spelling.
+// Loads everything.
 export function loadSaved(): Saved {
   return {
     settings: decode.settings(read('settings')),
-    favorites: decode.favorites(read('favorites') ?? read('favourites')),
-    favoritesOnly: decode.favoritesOnly(read('favoritesOnly') ?? read('favouritesOnly')),
     rhythm: decode.rhythm(read('rhythm')),
     bpm: decode.bpm(read('bpm')),
     theme: decode.theme(read('theme')),

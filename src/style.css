@@ -374,7 +374,7 @@ em {
 footer {
   flex: none;
   display: grid;
-  grid-template-columns: 1fr 1.3fr 1.6fr 2fr;
+  grid-template-columns: 1fr 1.6fr 2fr;
   border-top: 1.5px solid var(--ink);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -390,23 +390,6 @@ footer .main {
   font-size: 21px;
   font-weight: 600;
   border-left: 0;
-}
-#fav {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-}
-#fav svg {
-  width: 21px;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.7;
-}
-#fav[aria-pressed='true'] svg {
-  fill: var(--right);
-  stroke: var(--right);
 }
 
 dialog {
@@ -650,29 +633,6 @@ dialog::backdrop {
   color: var(--ink);
   font-weight: 600;
 }
-#favlist {
-  margin-top: 16px;
-}
-#favlist div {
-  display: flex;
-  border-bottom: 1px solid var(--hair);
-}
-#favlist .open {
-  flex: 1;
-  text-align: left;
-  padding-left: 0;
-}
-#favlist .open b {
-  margin-right: 14px;
-  font-weight: 400;
-  color: var(--soft);
-}
-#favlist div button:last-child {
-  color: var(--soft);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  padding-right: 0;
-}
 #notice {
   position: fixed;
   left: 50%;
@@ -704,9 +664,6 @@ dialog::backdrop {
   }
   footer .main {
     font-size: 18px;
-  }
-  #favlabel {
-    display: none;
   }
   .grid small {
     display: none;
@@ -774,8 +731,7 @@ header .solid {
 #openSettings {
   color: var(--ink);
 }
-/* These two have words next to them, except on a phone on its side. */
-#openFavs svg,
+/* This one has words next to it, except on a phone on its side. */
 #openSettings svg {
   display: none;
 }
@@ -971,7 +927,6 @@ header .solid {
     margin: 0;
     padding: 0;
   }
-  #openFavs svg,
   #openSettings svg {
     display: block;
   }
@@ -983,7 +938,7 @@ header .solid {
     overflow: hidden;
     clip-path: inset(50%);
   }
-  header:has(#fullscreen[hidden]) #theme {
+  header:has(#fullscreen:not([hidden])) #openSettings {
     grid-column: span 2;
   }
   footer {
@@ -996,9 +951,7 @@ header .solid {
     min-height: 44px;
     padding: 0 4px;
   }
-  #favlabel {
-    display: none;
-  }
+  #back,
   #play,
   #next {
     grid-column: span 2;
