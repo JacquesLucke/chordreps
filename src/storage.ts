@@ -3,7 +3,7 @@
 import { ALL_CHORD_KEYS, CHORD_GROUPS, STARTER, progressionByKey, type Settings } from './library';
 import { RHYTHM_IDS, isRhythmId, type RhythmId } from './rhythms';
 import { pitchClass, type Chord } from './theory';
-import { BPM, type Turn } from './practice';
+import { BPM, REPEATS, type Repeats, type Turn } from './practice';
 
 export type Theme = 'light' | 'dark';
 export interface Saved {
@@ -13,6 +13,7 @@ export interface Saved {
   rhythm: RhythmId;
   // This is the tempo you set. Each progression is played near it.
   bpm: number;
+  repeats: Repeats;
   // This is null when the app follows the device.
   theme: Theme | null;
   history: Turn[];
@@ -78,6 +79,7 @@ export const decode = {
   },
   rhythm: (x: unknown): RhythmId => (isRhythmId(x) ? x : RHYTHM_IDS[0]),
   bpm: (x: unknown): number => tempo(x) ?? BPM.initial,
+  repeats: (x: unknown): Repeats => REPEATS.find((r) => r === x) ?? 0,
   theme: (x: unknown): Theme | null => (x === 'light' || x === 'dark' ? x : null),
   history: (x: unknown): Turn[] =>
     list(x).flatMap((t) =>
@@ -112,6 +114,7 @@ export function loadSaved(): Saved {
     settings: decode.settings(read('settings')),
     rhythm: decode.rhythm(read('rhythm')),
     bpm: decode.bpm(read('bpm')),
+    repeats: decode.repeats(read('repeats')),
     theme: decode.theme(read('theme')),
     history: decode.history(read('history')),
   };

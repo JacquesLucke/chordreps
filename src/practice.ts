@@ -9,6 +9,10 @@ export interface Turn {
   // The right hand plays in the higher of its two places, where there is room.
   readonly high: boolean;
 }
+// This is how often a progression plays before the next one starts by itself. With 0, it repeats
+// until you move on.
+export const REPEATS = [0, 1, 2, 4, 8] as const;
+export type Repeats = (typeof REPEATS)[number];
 type Random = () => number;
 export const BPM = { min: 40, max: 180, step: 5, initial: 80 } as const;
 export const inRange = (bpm: number): number => Math.min(BPM.max, Math.max(BPM.min, bpm));

@@ -154,10 +154,22 @@ interface Engine {
   readonly out: AudioNode;
 }
 
+interface LoopOptions {
+  // One bar of clicks comes first.
+  readonly countIn?: boolean;
+  // This is how often to play the bars, where 0 means until stop() is called. It may change
+  // while they play.
+  readonly times?: () => number;
+  // Runs just before the last bar ends. A loop() started from here follows without a gap.
+  readonly onEnd?: () => void;
+}
+
 export class Player {
   private engine: Engine | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private run = 0;
+  // This is when the last loop that ended by itself is over.
+  private end = 0;
   // Everything since the last stop() goes through here, so that it can fade out together.
   private bus: GainNode | null = null;
   private readonly sounds = new Map<number, AudioBuffer>();
@@ -226,17 +238,24 @@ export class Player {
     this.run++;
     if (this.timer !== null) clearInterval(this.timer);
     this.timer = null;
-    const { bus, engine } = this;
-    if (!bus || !engine) return;
-    const now = engine.ctx.currentTime;
+    if (this.engine) this.fade(this.engine, this.engine.ctx.currentTime);
+  }
+
+  // Ends everything that is playing or scheduled at the given time.
+  private fade({ ctx }: Engine, when: number): void {
+    const { bus } = this;
+    if (!bus) return;
     // A short fade avoids the click of cutting a sound off.
-    bus.gain.setTargetAtTime(0, now, 0.02);
-    for (const source of this.ringing) source.stop(now + 0.15);
+    bus.gain.setTargetAtTime(0, when, 0.02);
+    for (const source of this.ringing) source.stop(when + 0.15);
     this.ringing.clear();
     this.bus = null;
-    setTimeout(() => {
-      bus.disconnect();
-    }, 400);
+    setTimeout(
+      () => {
+        bus.disconnect();
+      },
+      (when - ctx.currentTime) * 1000 + 400,
+    );
   }
 
   async chord(c: PlayedChord): Promise<void> {
@@ -251,14 +270,13 @@ export class Player {
     for (const n of notes) this.note(engine, n, when, 1.4, 0.16);
   }
 
-  // Repeats the bars until stop() is called. The onStep callback follows what is heard. With
-  // `countIn`, one bar of clicks comes first.
+  // Repeats the bars. The onStep callback follows what is heard.
   async loop(
     bars: Bars,
     rhythm: Rhythm,
     bpm: () => number,
     onStep: (bar: number, chord: number, step: number) => void,
-    countIn = false,
+    { countIn = false, times = () => 0, onEnd }: LoopOptions = {},
   ): Promise<void> {
     this.stop();
     const run = this.run,
@@ -275,19 +293,44 @@ export class Player {
     // Bar -1 is the count-in.
     let bar = countIn ? -1 : 0,
       step = 0,
-      at = engine.ctx.currentTime + 0.12;
+      played = 0,
+      at = Math.max(engine.ctx.currentTime + 0.12, this.end);
     const advance = (length: number): void => {
       at += length;
       if (++step === steps) {
         step = 0;
-        bar = (bar + 1) % bars.length;
+        if (++bar === bars.length) {
+          bar = 0;
+          played++;
+        }
       }
+    };
+    // Says whether the bars were played often enough. This is only asked between two rounds.
+    const isOver = (): boolean =>
+      bar === 0 && step === 0 && played > 0 && times() > 0 && played >= times();
+    const finish = (): void => {
+      if (this.timer !== null) clearInterval(this.timer);
+      this.timer = null;
+      // What comes next needs a moment to get ready.
+      setTimeout(
+        () => {
+          if (run !== this.run) return;
+          this.end = at;
+          this.fade(engine, at);
+          onEnd?.();
+        },
+        (at - engine.ctx.currentTime - 0.2) * 1000,
+      );
     };
     const schedule = (): void => {
       const now = engine.ctx.currentTime;
       // The page was asleep, so carry on from here.
       if (at < now) at = now + 0.05;
       while (at < now + 0.3) {
+        if (isOver()) {
+          finish();
+          return;
+        }
         const length = (rhythm.meter * 60) / bpm() / steps;
         if (bar < 0) {
           if (clicksAt(rhythm, step)) this.click(engine, at, step === 0);
@@ -312,7 +355,7 @@ export class Player {
         advance(length);
       }
     };
-    schedule();
     this.timer = setInterval(schedule, 40);
+    schedule();
   }
 }

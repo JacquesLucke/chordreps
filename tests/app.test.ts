@@ -463,6 +463,8 @@ describe('saved data', () => {
       expect(decode.history(junk)).toEqual([]);
     }
     expect(decode.bpm(9999)).toBe(80);
+    for (const bad of [null, '2', 3, -1]) expect(decode.repeats(bad)).toBe(0);
+    expect(decode.repeats(2)).toBe(2);
     expect(decode.rhythm('three')).toBe('three');
     for (const bad of [null, 'gone', 3]) expect(decode.rhythm(bad)).toBe('lnrc');
     // A chord is in one place only, and unknown ones are dropped.

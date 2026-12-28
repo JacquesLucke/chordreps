@@ -13,7 +13,7 @@ import {
   type Settings,
 } from './library';
 import { button, byId, h, svg } from './dom';
-import { BPM, inRange, isPlayable, pickNext, pickTempo, type Turn } from './practice';
+import { BPM, REPEATS, inRange, isPlayable, pickNext, pickTempo, type Turn } from './practice';
 import { CREDIT, RHYTHMS, rhythmById, type Hand, type Rhythm } from './rhythms';
 import { chordId, leftNotes, Player } from './sound';
 import { loadSaved, save, type Saved, type Theme } from './storage';
@@ -41,6 +41,8 @@ const el = {
   rhythm: byId('rhythm', HTMLButtonElement),
   rhythmName: byId('rname', HTMLElement),
   chooseRhythm: byId('chooseRhythm', HTMLButtonElement),
+  repeats: byId('repeats', HTMLButtonElement),
+  repeatsText: byId('repeatsText', HTMLElement),
   code: byId('code', HTMLButtonElement),
   chords: byId('chords', HTMLElement),
   bars: byId('bars', HTMLElement),
@@ -96,6 +98,7 @@ const saved = loadSaved();
 let settings: Settings = saved.settings ?? STARTER;
 let rhythm: Rhythm = rhythmById(saved.rhythm);
 let bpm = saved.bpm;
+let repeats = saved.repeats;
 let history = saved.history;
 let at = history.length - 1;
 
@@ -396,7 +399,13 @@ function togglePlay(): void {
         cell?.scrollIntoView({ block: 'nearest' });
         lit = cell;
       },
-      true,
+      {
+        countIn: true,
+        times: () => repeats,
+        onEnd: () => {
+          go(next);
+        },
+      },
     )
     .catch(soundFailed);
 }
@@ -421,6 +430,25 @@ function changeTempo(by: number): void {
   store('bpm', bpm);
   if (turn) setTurn({ ...turn, bpm: now });
   drawTempo();
+}
+function drawRepeats(): void {
+  el.repeatsText.replaceChildren(
+    ...(repeats ? [`${repeats}×`, h('span', {}, ' then next')] : ['Endless']),
+  );
+  describe(
+    el.repeats,
+    repeats
+      ? `Plays ${repeats === 1 ? 'once' : `${repeats} times`}, then goes on to the next progression`
+      : 'Repeats until you go on to the next progression',
+  );
+}
+// Goes through the choices. This also counts for the progression that is playing.
+function changeRepeats(): void {
+  repeats = REPEATS[(REPEATS.indexOf(repeats) + 1) % REPEATS.length] ?? 0;
+  store('repeats', repeats);
+  drawRepeats();
+  // The text may need more room now.
+  fit();
 }
 
 // This section explains a rhythm and lets you choose another one.
@@ -832,6 +860,8 @@ function start(): void {
   el.faster.addEventListener('click', () => {
     changeTempo(BPM.step);
   });
+  el.repeats.addEventListener('click', changeRepeats);
+  drawRepeats();
   el.rhythm.addEventListener('click', openRhythm);
   el.code.addEventListener('click', openAbout);
   el.hear.addEventListener('click', toggleHear);

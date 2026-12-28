@@ -187,6 +187,21 @@ main {
   font-weight: 600;
   box-shadow: inset 0 -4px var(--ink);
 }
+#repeats {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding-inline: 0;
+  color: var(--soft);
+  font-size: 15px;
+  white-space: nowrap;
+}
+#repeats svg {
+  width: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
 #code {
   margin-left: auto;
   padding-right: 0;
@@ -991,6 +1006,10 @@ header .solid {
   #bars:not(.split) .bar:not(:nth-child(4n + 1)),
   .split .bar:not(:nth-child(2n + 1)) {
     border-left: 0;
+  }
+  /* Everything above the chords stays in one row. */
+  #repeatsText span {
+    display: none;
   }
   #choices {
     grid-template-columns: repeat(3, 1fr);
