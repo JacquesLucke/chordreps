@@ -11,7 +11,7 @@ export interface Saved {
   settings: Settings | null;
   // This is the rhythm you chose. It stays until you choose another one.
   rhythm: RhythmId;
-  // This is the tempo you set. Each progression is played near it.
+  // This is the tempo you set. It is the same for every progression.
   bpm: number;
   repeats: Repeats;
   // This is null when the app follows the device.
@@ -61,9 +61,6 @@ function oldSettings(x: Record<string, unknown>): Settings {
   };
 }
 
-const tempo = (x: unknown): number | null =>
-  typeof x === 'number' && x >= BPM.min && x <= BPM.max ? Math.round(x) : null;
-
 export const decode = {
   settings(x: unknown): Settings | null {
     if (!isObject(x)) return null;
@@ -78,7 +75,8 @@ export const decode = {
     };
   },
   rhythm: (x: unknown): RhythmId => (isRhythmId(x) ? x : RHYTHM_IDS[0]),
-  bpm: (x: unknown): number => tempo(x) ?? BPM.initial,
+  bpm: (x: unknown): number =>
+    typeof x === 'number' && x >= BPM.min && x <= BPM.max ? Math.round(x) : BPM.initial,
   repeats: (x: unknown): Repeats => REPEATS.find((r) => r === x) ?? 0,
   theme: (x: unknown): Theme | null => (x === 'light' || x === 'dark' ? x : null),
   history: (x: unknown): Turn[] =>
@@ -87,7 +85,6 @@ export const decode = {
         ? [
             {
               key: currentKey(t.key),
-              bpm: tempo(t.bpm),
               high: t.high === true,
             },
           ]

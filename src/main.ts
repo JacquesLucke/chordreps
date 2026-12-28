@@ -13,7 +13,7 @@ import {
   type Settings,
 } from './library';
 import { button, byId, h, svg } from './dom';
-import { BPM, REPEATS, inRange, isPlayable, pickNext, pickTempo, type Turn } from './practice';
+import { BPM, REPEATS, inRange, isPlayable, pickNext } from './practice';
 import { CREDIT, RHYTHMS, rhythmById, type Hand, type Rhythm } from './rhythms';
 import { chordId, leftNotes, Player } from './sound';
 import { loadSaved, save, type Saved, type Theme } from './storage';
@@ -112,11 +112,6 @@ let playing = false;
 let hearing = false;
 const player = new Player();
 
-function setTurn(turn: Turn): void {
-  history[at] = turn;
-  store('history', history);
-}
-
 // Finds the nearest earlier (-1) or later (1) turn that suits the rhythm. Older turns may not, since
 // you can choose another rhythm at any time.
 function nearest(step: -1 | 1): number | undefined {
@@ -135,7 +130,7 @@ function next(): void {
       showEmpty();
       return;
     }
-    history = [...history, { ...turn, bpm: pickTempo(bpm) }].slice(-60);
+    history = [...history, turn].slice(-60);
     at = history.length - 1;
   }
   show();
@@ -390,7 +385,7 @@ function togglePlay(): void {
     .loop(
       current.bars,
       rhythm,
-      tempo,
+      () => bpm,
       (bar, chord) => {
         const cell = el.bars.children[bar]?.children[chord];
         if (cell === lit) return;
@@ -416,19 +411,13 @@ const quarterNote = (): SVGSVGElement =>
     svg('ellipse', { cx: 4.3, cy: 20, rx: 4.2, ry: 3, transform: 'rotate(-20 4.3 20)' }),
     svg('path', { d: 'M7.4 19.5V1h1v18z' }),
   );
-// Returns the tempo of the progression on screen.
-const tempo = (): number => history[at]?.bpm ?? bpm;
 function drawTempo(): void {
-  el.bpm.replaceChildren(quarterNote(), ` = ${tempo()}`);
-  el.bpm.setAttribute('aria-label', `${tempo()} beats per minute`);
+  el.bpm.replaceChildren(quarterNote(), ` = ${bpm}`);
+  el.bpm.setAttribute('aria-label', `${bpm} beats per minute`);
 }
-// Changes the tempo of this progression, and the one that the next ones stay near.
 function changeTempo(by: number): void {
-  const turn = history[at],
-    now = inRange(tempo() + by);
-  bpm = inRange(bpm + now - tempo());
+  bpm = inRange(bpm + by);
   store('bpm', bpm);
-  if (turn) setTurn({ ...turn, bpm: now });
   drawTempo();
 }
 function drawRepeats(): void {
@@ -528,12 +517,17 @@ function toggleHear(): void {
       cells: [...r.querySelectorAll('td')],
     }));
   player
-    .loop(arrange(two ? [[c], [c]] : [[c]], 0), rhythm, tempo, (now, _chord, step) => {
-      for (const { bar, cells } of rows)
-        cells.forEach((cell, i) =>
-          cell.classList.toggle('now', i === step && (bar === null || bar === now)),
-        );
-    })
+    .loop(
+      arrange(two ? [[c], [c]] : [[c]], 0),
+      rhythm,
+      () => bpm,
+      (now, _chord, step) => {
+        for (const { bar, cells } of rows)
+          cells.forEach((cell, i) =>
+            cell.classList.toggle('now', i === step && (bar === null || bar === now)),
+          );
+      },
+    )
     .catch(soundFailed);
 }
 // The music goes on while you choose, and then with the new rhythm.

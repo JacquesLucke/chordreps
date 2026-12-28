@@ -14,7 +14,7 @@ import {
   suits,
   type Settings,
 } from '../src/library';
-import { isPlayable, pickNext, pickTempo, type Turn } from '../src/practice';
+import { isPlayable, pickNext, type Turn } from '../src/practice';
 import { RHYTHMS, rhythmById } from '../src/rhythms';
 import { pianoNote } from '../src/piano';
 import { clicksAt, leftNotes, notesAt, ringing } from '../src/sound';
@@ -279,22 +279,6 @@ describe('practice', () => {
       expect(long).toBeLessThan(250);
     }
   });
-  it('varies the tempo a little around yours', () => {
-    const around = (bpm: number) => [
-      ...new Set([0, 0.2, 0.4, 0.6, 0.8, 0.999].map((r) => pickTempo(bpm, () => r))),
-    ];
-    expect(around(80)).toEqual([70, 75, 80, 85, 90]);
-    expect(around(40)).toEqual([40, 45, 50]);
-    expect(around(180)).toEqual([170, 175, 180]);
-    expect(
-      decode
-        .history([
-          { key: 'C|F', bpm: 95 },
-          { key: 'C|F', bpm: 'x' },
-        ])
-        .map((x) => x.bpm),
-    ).toEqual([95, null]);
-  });
   it('mostly gives one chord per bar to a walking left hand', () => {
     const share = (r: typeof FOUR) => {
       let history: Turn[] = [];
@@ -319,7 +303,7 @@ describe('practice', () => {
     expect(first && pickNext(one, STARTER, FOUR, [first])).not.toBeNull();
     const split = loadProgressions(['C F | G']);
     expect(pickNext(split, STARTER, THREE, [])).toBeNull();
-    const turn: Turn = { key: 'C F|G', bpm: null, high: false };
+    const turn: Turn = { key: 'C F|G', high: false };
     expect(isPlayable(turn, STARTER, FOUR)).toBe(true);
     expect(isPlayable(turn, STARTER, THREE)).toBe(false);
   });

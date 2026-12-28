@@ -4,8 +4,6 @@ import type { Rhythm } from './rhythms';
 
 export interface Turn {
   readonly key: string;
-  // The tempo is near the one you set. It is null in turns saved before tempos varied.
-  readonly bpm: number | null;
   // The right hand plays in the higher of its two places, where there is room.
   readonly high: boolean;
 }
@@ -19,10 +17,6 @@ export const inRange = (bpm: number): number => Math.min(BPM.max, Math.max(BPM.m
 
 const pick = <T>(items: readonly T[], random: Random): T | undefined =>
   items[Math.floor(random() * items.length)];
-
-// Picks your tempo, or one up to two steps slower or faster.
-export const pickTempo = (bpm: number, random: Random = Math.random): number =>
-  inRange(bpm + (pick([-2, -1, 0, 1, 2], random) ?? 0) * BPM.step);
 
 // This is how often to pick 8 bars or more rather than 4.
 const LONG_SHARE = 0.7;
@@ -65,7 +59,7 @@ export function pickNext(
   const keys = pick(wanted.length ? wanted : open, random) ?? [];
   const unplayed = keys.filter((p) => !history.some((t) => t.key === p.key));
   const p = pick(unplayed.length ? unplayed : keys, random);
-  return p ? { key: p.key, bpm: null, high: random() < 0.5 } : null;
+  return p ? { key: p.key, high: random() < 0.5 } : null;
 }
 
 export function isPlayable(turn: Turn, settings: Settings, rhythm: Rhythm): boolean {
