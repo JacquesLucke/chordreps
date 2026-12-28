@@ -218,11 +218,10 @@ function distance(a: readonly number[], b: readonly number[]): number {
 }
 
 // Decides how each chord is played. Written inversions are used if there are any. Otherwise each
-// new chord takes the inversion nearest to the hand's last position. Either way, only the allowed ones
-// are used.
+// chord takes the inversion nearest to the hand's last position, so a chord that comes back may be
+// played differently. Either way, only the allowed ones are used.
 export function arrange(bars: readonly Bar[], allowed: Inversions, high = false): PlayedChord[][] {
   const hinted = bars.some((bar) => bar.some((c) => c.hint));
-  const chosen = new Map<string, Inversion>();
   let previous: readonly number[] | null = null;
   const allowedFor = (c: Chord): Inversion[] =>
     canInvert(c) ? INVERSIONS.filter((i) => allowed[i].includes(c.key)) : [];
@@ -237,8 +236,7 @@ export function arrange(bars: readonly Bar[], allowed: Inversions, high = false)
       let inversion: Inversion = 'root';
       if (hinted) {
         if (c.hint && allowedFor(c).includes(c.hint)) inversion = c.hint;
-      } else inversion = chosen.get(c.body) ?? (previous ? nearest(c, previous) : 'root');
-      chosen.set(c.body, inversion);
+      } else if (previous) inversion = nearest(c, previous);
       const notes = voice(c, inversion, high);
       previous = notes;
       return { ...c, inversion, notes, low: lowNear(c.bass ?? c.root, notes) };

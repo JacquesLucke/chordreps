@@ -115,6 +115,14 @@ describe('chords', () => {
     ]);
     expect(used({ middle: [], backwards: keys('Am') }).slice(0, 2)).toEqual(['root', 'backwards']);
     expect(used({ middle: keys('Am'), backwards: [] })[1]).not.toBe('backwards');
+    // A chord that comes back moves with the hand: G is nearest in the middle inversion after C, but
+    // in root position after A.
+    expect(used({ middle: keys('G'), backwards: [] }, 'C | G | A | G')).toEqual([
+      'root',
+      'middle',
+      'root',
+      'root',
+    ]);
     // Written inversions win.
     expect(
       arrange(bars('C:m | F'), EVERYTHING)
