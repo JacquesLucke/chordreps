@@ -7,7 +7,6 @@ import {
   PROGRESSIONS,
   STARTER,
   fits,
-  originOf,
   progressionByKey,
   suits,
   type Progression,
@@ -48,7 +47,6 @@ const el = {
   chooseRhythm: byId('chooseRhythm', HTMLButtonElement),
   repeats: byId('repeats', HTMLButtonElement),
   repeatsText: byId('repeatsText', HTMLElement),
-  code: byId('code', HTMLButtonElement),
   chords: byId('chords', HTMLElement),
   countIn: byId('countIn', HTMLElement),
   bars: byId('bars', HTMLElement),
@@ -65,9 +63,6 @@ const el = {
   hear: byId('hear', HTMLButtonElement),
   chooseDlg: byId('chooseDlg', HTMLDialogElement),
   choices: byId('choices', HTMLElement),
-  aboutDlg: byId('aboutDlg', HTMLDialogElement),
-  aboutCode: byId('aboutCode', HTMLElement),
-  about: byId('about', HTMLElement),
   settingsDlg: byId('settingsDlg', HTMLDialogElement),
   inversions: byId('inv', HTMLElement),
   chordGroups: byId('chordgroups', HTMLElement),
@@ -111,7 +106,6 @@ let history = saved.history;
 let at = history.length - 1;
 
 interface Current {
-  readonly progression: Progression;
   readonly bars: PlayedChord[][];
 }
 let current: Current | null = null;
@@ -184,15 +178,11 @@ function show(): void {
     showEmpty();
     return;
   }
-  current = {
-    progression,
-    bars: arrange(progression.bars, settings, turn.high),
-  };
+  current = { bars: arrange(progression.bars, settings, turn.high) };
   el.card.hidden = false;
   el.empty.hidden = true;
   el.play.disabled = false;
   el.back.disabled = nearest(-1) === undefined;
-  el.code.textContent = progression.code;
   el.rhythmName.textContent = rhythm.name;
   drawTempo();
 
@@ -212,35 +202,6 @@ function show(): void {
   fit();
   store('history', history);
   el.main.scrollTop = 0;
-}
-
-// Explains what the code stands for, which is the progression and how far it is moved from the
-// stored one.
-function openAbout(): void {
-  if (!current) return;
-  const { progression } = current,
-    origin = originOf(progression);
-  const inBars = (p: Progression): string =>
-    p.bars.map((bar) => bar.map(prettyChord).join('  ')).join(' | ');
-  const rows: [string, string][] = [['Progression', inBars(progression)]];
-  if (origin) {
-    const { shift, home } = origin,
-      keys = Math.abs(shift);
-    rows.push(
-      ['Base', inBars(origin.stored)],
-      [
-        'Shift',
-        shift
-          ? `${keys} ${keys === 1 ? 'key' : 'keys'} ${shift > 0 ? 'up' : 'down'}, from C to ${prettyNote(home)}, counting black keys`
-          : 'None, this is the base progression',
-      ],
-    );
-  }
-  el.aboutCode.textContent = progression.code;
-  el.about.replaceChildren(
-    ...rows.flatMap(([name, value]) => [h('dt', {}, name), h('dd', {}, value)]),
-  );
-  el.aboutDlg.showModal();
 }
 
 // Puts four bars in a row if the chords of each bar fit next to each other, and makes the bars
@@ -948,7 +909,6 @@ function start(): void {
   el.repeats.addEventListener('click', changeRepeats);
   drawRepeats();
   el.rhythm.addEventListener('click', openRhythm);
-  el.code.addEventListener('click', openAbout);
   el.hear.addEventListener('click', toggleHear);
   el.chooseRhythm.addEventListener('click', openChoices);
   el.emptyRhythm.addEventListener('click', openChoices);

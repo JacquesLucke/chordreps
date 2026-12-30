@@ -18,8 +18,6 @@ export interface Progression {
   readonly key: string;
   // This is the same for the progression in every key.
   readonly pattern: string;
-  // This is the short label shown on screen, such as "E641".
-  readonly code: string;
   // Rhythms with these beats in a bar suit it. 3 beats need one chord per bar, as two chords do not
   // split evenly over them.
   readonly meters: readonly Meter[];
@@ -59,33 +57,17 @@ function patternOf(bars: readonly Bar[]): string {
     .join('|');
 }
 
-function hash(s: string): number {
-  let h = 2166136261;
-  for (const ch of s) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-  return h >>> 0;
-}
-
 // Builds progressions from lines like "C | Am | F G". Unreadable entries are left out.
 export function loadProgressions(rows: readonly unknown[]): Progression[] {
-  const codes = new Set<string>(),
-    out: Progression[] = [];
+  const out: Progression[] = [];
   for (const text of rows) {
     if (typeof text !== 'string') continue;
     const bars = parseBars(text);
     if (!bars) continue;
     const chords = bars.flat();
     const key = bars.map((b) => b.map((c) => c.name).join(' ')).join('|');
-    const letters = 'ABCDEFGHJKLMNPRSTUVWXYZ';
-    let h = hash(key),
-      code: string;
-    do {
-      code = letters.charAt(h % 23) + String(100 + (Math.floor(h / 23) % 900));
-      h++;
-    } while (codes.has(code));
-    codes.add(code);
     out.push({
       key,
-      code,
       bars,
       pattern: patternOf(bars),
       meters: bars.every((b) => b.length === 1) ? [3, 4] : [4],
@@ -119,21 +101,6 @@ export function progressionByKey(key: string): Progression | undefined {
   if (p?.key !== key) return undefined;
   byKey.set(key, p);
   return p;
-}
-
-const stored = new Map(PROGRESSIONS.filter((_, i) => i % 12 === 0).map((p) => [p.pattern, p]));
-// Finds the pattern as stored, in C, and how many keys this progression is from there, from -5
-// (down) to 6 (up). Returns undefined for old turns that are no longer in the set.
-export function originOf(
-  p: Progression,
-): { readonly stored: Progression; readonly shift: number; readonly home: string } | undefined {
-  const origin = stored.get(p.pattern),
-    from = origin?.bars[0]?.[0],
-    to = p.bars[0]?.[0],
-    c = parseChord('C');
-  if (!origin || !from || !to || !c) return undefined;
-  const up = (pitchClass(to.root) - pitchClass(from.root) + 12) % 12;
-  return { stored: origin, shift: up > 6 ? up - 12 : up, home: inKey(c, up) };
 }
 
 export interface Settings extends Inversions {

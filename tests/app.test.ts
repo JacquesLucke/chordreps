@@ -8,7 +8,6 @@ import {
   STARTER,
   fits,
   inAllKeys,
-  originOf,
   loadProgressions,
   parseBars,
   progressionByKey,
@@ -175,8 +174,7 @@ describe('progressions', () => {
     expect(keys[3]).toBe('Eb | Bb/D | Cm7 | G#m');
     expect(keys[9]).toBe('A | E/G# | F#m7 | Dm');
   });
-  it('has unique codes and keys', () => {
-    expect(new Set(PROGRESSIONS.map((p) => p.code)).size).toBe(PROGRESSIONS.length);
+  it('has unique keys', () => {
     expect(new Set(PROGRESSIONS.map((p) => p.key)).size).toBe(PROGRESSIONS.length);
   });
   it('stays on the drawn keyboard with every inversion', () => {
@@ -234,16 +232,6 @@ describe('progressions', () => {
     // Older keys start with a number.
     const keys = [`4 ${old}`, `3 ${old}`, old, 'C|nope', '5 C|G', '4 '];
     expect(decode.history(keys.map((key) => ({ key }))).map((t) => t.key)).toEqual([old, old, old]);
-  });
-  it('knows how far a progression is from the stored one', () => {
-    PROGRESSIONS.forEach((p, i) => {
-      const o = originOf(p),
-        first = PROGRESSIONS[i - (i % 12)];
-      expect(o?.stored).toBe(first);
-      expect(o?.shift).toBe([0, 1, 2, 3, 4, 5, 6, -5, -4, -3, -2, -1][i % 12]);
-    });
-    expect(originOf(PROGRESSIONS[2] as (typeof PROGRESSIONS)[number])?.home).toBe('D');
-    expect(loadProgressions(['Caug | Bbdim7 | F#']).map(originOf)).toEqual([undefined]);
   });
   it('skips broken rows', () => {
     expect(loadProgressions([null, 5, ['C'], 'nope', '- | C', '', 'C | -'])).toHaveLength(1);

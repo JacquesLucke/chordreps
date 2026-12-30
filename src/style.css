@@ -202,27 +202,6 @@ main {
   stroke: currentColor;
   stroke-width: 1.8;
 }
-#code {
-  margin-left: auto;
-  padding-right: 0;
-  color: var(--soft);
-  font-size: 15px;
-  text-decoration: underline dotted;
-  text-underline-offset: 4px;
-}
-#about {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 10px 24px;
-  margin: 18px 0 0;
-}
-#about dt {
-  color: var(--soft);
-}
-#about dd {
-  margin: 0;
-  white-space: pre-wrap;
-}
 
 #chords {
   display: grid;
