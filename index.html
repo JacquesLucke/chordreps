@@ -98,8 +98,12 @@
     <dialog id="settingsDlg">
       <h1>Choose chords</h1>
       <div id="chordgroups"></div>
-      <div class="grouphead" id="slashhead">Slash chords, like C/G</div>
-      <div class="seg" id="slash" role="group" aria-labelledby="slashhead"></div>
+      <details id="slashgroup">
+        <summary>
+          <span id="slashhead">Slash chords, like C/G</span><small id="slashnow"></small>
+        </summary>
+        <div class="seg" id="slash" role="group" aria-labelledby="slashhead"></div>
+      </details>
       <p class="acts" id="done">
         <span id="matches"></span
         ><button type="button" class="main" id="practice" data-close autofocus>Practice</button>

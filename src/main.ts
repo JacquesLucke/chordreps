@@ -67,6 +67,8 @@ const el = {
   inversions: byId('inv', HTMLElement),
   chordGroups: byId('chordgroups', HTMLElement),
   slash: byId('slash', HTMLElement),
+  slashNow: byId('slashnow', HTMLElement),
+  slashGroup: byId('slashgroup', HTMLDetailsElement),
   done: byId('done', HTMLElement),
   practice: byId('practice', HTMLButtonElement),
   selection: byId('selection', HTMLElement),
@@ -162,7 +164,7 @@ function showEmpty(): void {
   el.play.disabled = el.back.disabled = true;
   el.emptyText.textContent =
     settings.slash === 2
-      ? 'No progression with a slash chord fits. Add a few more chords, or allow slash chords without training them.'
+      ? 'No progression with a slash chord fits. Add a few more chords, or set slash chords to Sometimes.'
       : settings.training.length
         ? 'No progression has a chord in focus and otherwise only chords you know. Add a few more chords to either.'
         : 'Add a few more chords to the ones you know.';
@@ -772,7 +774,7 @@ function drawChords(fitting: readonly Progression[]): void {
       training.length ? chordChips(training) : note('Tap chords below to move them here.'),
       idle.length
         ? note(
-            `Nothing to play yet with ${idle.map(prettyChord).join(', ')}. Add more chords you know${settings.slash === 2 ? ', or do not train slash chords at the same time' : ''}.`,
+            `Nothing to play yet with ${idle.map(prettyChord).join(', ')}. Add more chords you know${settings.slash === 2 ? ', or set slash chords to Sometimes' : ''}.`,
           )
         : null,
     ),
@@ -797,20 +799,17 @@ function drawChords(fitting: readonly Progression[]): void {
     ),
   );
 }
+const SLASH: readonly Option<Settings['slash']>[] = [
+  { label: 'Never', value: 0 },
+  { label: 'Sometimes', value: 1 },
+  { label: 'Always', value: 2 },
+];
 function drawSettings(): void {
   hidePeek();
-  segment<Settings['slash']>(
-    el.slash,
-    [
-      { label: 'Not yet', value: 0 },
-      { label: 'Allowed', value: 1 },
-      { label: 'Train', value: 2 },
-    ],
-    settings.slash,
-    (slash) => {
-      change({ slash });
-    },
-  );
+  segment(el.slash, SLASH, settings.slash, (slash) => {
+    change({ slash });
+  });
+  el.slashNow.textContent = SLASH.find((o) => o.value === settings.slash)?.label ?? '';
   const fitting = PROGRESSIONS.filter((p) => fits(p, settings) && suits(p, rhythm)),
     n = new Set(fitting.map((p) => p.pattern)).size;
   drawChords(fitting);
@@ -913,6 +912,10 @@ function start(): void {
   el.chooseRhythm.addEventListener('click', openChoices);
   el.emptyRhythm.addEventListener('click', openChoices);
   el.openSettings.addEventListener('click', openSettings);
+  // This is the last thing in the sheet, so its buttons would open out of view.
+  el.slashGroup.addEventListener('toggle', () => {
+    if (el.slashGroup.open) el.settingsDlg.scrollTop = el.settingsDlg.scrollHeight;
+  });
   el.emptyBtn.addEventListener('click', openSettings);
   el.update.addEventListener('click', () => {
     window.location.reload();
